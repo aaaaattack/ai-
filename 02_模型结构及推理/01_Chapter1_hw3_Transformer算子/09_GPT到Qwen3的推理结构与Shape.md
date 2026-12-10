@@ -34,3 +34,20 @@ RoPE 只旋转 Q/K，不改张量 shape；位置 id 在 Prefill/Decode 交界必
 4. 加载 checkpoint 时核对键名、转置、tie embedding 与 LM head、Norm 类型和 RoPE 参数；其中任一项不匹配都不能用“能运行”代替精度验收。
 
 下一步读[从全量重算到分页 KV Cache](../../03_Cache管理专项/02_从全量重算到分页KV_状态契约.md)，将这张静态结构图变成逐 token 的状态流。
+
+## 4. 为什么从教材 GPT 走向 GQA 与 RoPE
+
+教材 MHA 让每个 Q head 保存一组 K/V，容易从 `QKᵀ` 公式理解，但长上下文 Decode 每一步要反复读历史 K/V。设每层 `n_q=32,d=128,L=2048`，FP16 缓存 K/V 是 `2×L×32×128×2 = 32 MiB`；如果改为 `n_kv=8` 的 GQA，同样长度是 **8 MiB**。这只是该层的逻辑缓存量，未计 block 对齐和多请求共享。Q head 仍有 32 个，Attention 的 score 概念形状仍是 `[B,32,1,L]`；省下的是 K/V 存储和相关投影、访存。RoPE 则使位置进入 Q/K 的旋转坐标，要求缓存中旧 K 与新 Q 使用连续的绝对 position id。两种变化解决的问题不同。
+
+沿真实推理数据流看：`token id → embedding [B,T,H] → Q/K/V 投影 → K/V 写入 HBM Cache → Attention kernel 按 block 映射把历史 K/V tile 读入片上存储 → QKᵀ、softmax、AV → O 投影 [B,T,H] → LM head [B,T,V]`。教材的整段重算不跨轮保存 K/V；生产引擎把缓存所有权、请求长度和物理位置交给 Scheduler/Runner 管理。必须用相同前缀的原始 logits 对齐，不能只看生成文本。
+
+```python
+def mha_gqa_kv_bytes(batch, length, kv_heads, head_dim, bytes_per_element=2):
+    # 一层逻辑缓存；实际分配量还受分页 block 和对齐影响
+    return 2 * batch * length * kv_heads * head_dim * bytes_per_element
+
+for kv_heads in (32, 8):
+    print(kv_heads, mha_gqa_kv_bytes(1, 2048, kv_heads, 128) / 2**20, "MiB")
+```
+
+**思考题**：① 将 `n_kv` 从 32 降至 8 后，为什么不能把 QKᵀ 的 FLOPs 也直接除以 4？② 如果 Decode 第一个位置的 logits 对齐，第二个位置分叉，应先对照哪几个状态量？③ GPT 的绝对位置 embedding 权重能否通过复制变成 RoPE 参数？从计算路径解释。

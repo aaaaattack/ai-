@@ -27,3 +27,20 @@
 ## 4. 练习：同前缀对照
 
 用固定输入分别跑全量重算和缓存 Decode，记录每轮 `input_ids.shape、position_ids、processed_len、cache_len、logits.shape、sampled_token`。先固定贪心以排除采样随机性；出现分叉时比较**首次不一致的 logits**，再查位置、mask、Cache 写入和采样配置。随后把 `context_size` 调小，明确你的实现是报错、停止还是重建状态，并验证行为可复现。
+
+## 5. 为何长度边界是状态问题
+
+全量重算在第 `t` 轮重新处理 `S+t` 个位置，线性投影的累计工作量随输出长度近似二次增长；Cache 让历史 K/V 只算一次，但 Decode 仍须读取长为 `L` 的历史。单层 GQA 的逻辑历史读取量约 `2 B L n_kv d b` 字节。若只裁剪输入 ids 而不调整 Cache，Attention 仍看得到被裁掉的 token，产生语义不一致。绝对位置 embedding 的重算裁剪可能重编号；RoPE 的窗口策略通常还要保留原位置语义，不能把两者混成一条规则。
+
+生成时的状态流是 `本轮 ids/position → 模型投影 → 本轮 K/V 写入 HBM Cache → Attention 读取逻辑可见前缀 → logits → 采样 → EOS/长度检查 → 调度下一轮`。在多请求引擎中，`generated_len` 与 `processed_len` 分别存储，Scheduler 按请求更新，不能使用一个全局循环计数。接近 `max_model_len` 时，应由明确策略决定拒绝、停止或重建；静默越界会使 mask、position 与物理 Cache 表不一致。
+
+```python
+def next_step(processed_len, generated_len, max_model_len, max_new_tokens, sampled_id, eos_id):
+    # sampled_id 已被交付，但它的 KV 尚未必写入
+    generated_len += 1
+    stop = (sampled_id == eos_id or generated_len >= max_new_tokens
+            or processed_len >= max_model_len)
+    return generated_len, stop
+```
+
+这段只表示停止判定，真实实现还需校验**下一轮将送入的 token**是否有合法 position。**思考题**：① `processed_len=prompt_len`、`generated_len=1` 时，Cache 中是否已经有首个输出 token？② 因果窗口裁剪与普通最大长度停止，对后续 logits 的语义有何不同？③ 某批次一条请求 EOS、另一条未结束，调度器应如何更新各自的 Cache 所有权？

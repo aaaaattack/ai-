@@ -97,7 +97,7 @@ O = W_O @ X + B_O @ A_O @ X
 
 ## 四、配置系统：LoRAConfig
 
-[`vllm/config/lora.py#L31-L73`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/config/lora.py#L31-L73)
+`vllm/config/lora.py#L31-L73`
 
 ```python
 class LoRAConfig:
@@ -122,7 +122,7 @@ class LoRAConfig:
 
 ### 5.1 LoRALayerWeights — 单层 LoRA 权重
 
-[`vllm/lora/lora_weights.py#L13-L42`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/lora_weights.py#L13-L42)
+`vllm/lora/lora_weights.py#L13-L42`
 
 ```python
 class LoRALayerWeights:
@@ -146,7 +146,7 @@ class LoRALayerWeights:
 
 ### 5.2 PackedLoRALayerWeights — 合并层 LoRA 权重
 
-[`vllm/lora/lora_weights.py#L99-L152`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/lora_weights.py#L99-L152)
+`vllm/lora/lora_weights.py#L99-L152`
 
 对于 **QKV 合并投影**（如 `qkv_proj` 包含 Q、K、V 三个子投影）：
 
@@ -171,7 +171,7 @@ class PackedLoRALayerWeights(LoRALayerWeights):
 
 ### 5.3 MoE LoRA 权重堆叠
 
-[`vllm/lora/lora_weights.py#L155-L228`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/lora_weights.py#L155-L228)
+`vllm/lora/lora_weights.py#L155-L228`
 
 对于 Mixture-of-Experts 模型（如 Qwen3-MoE），每个 expert 都有独立的 LoRA：
 
@@ -228,7 +228,7 @@ def pack_moe(cls, loras, module_name, is_non_gated_moe=False):
 
 ### 6.1 预分配结构
 
-[`vllm/lora/layers/base_linear.py#L106-L157`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/layers/base_linear.py#L106-L157)
+`vllm/lora/layers/base_linear.py#L106-L157`
 
 ```python
 def create_lora_weights(self, max_loras, lora_config, model_config):
@@ -286,7 +286,7 @@ def reset_lora(self, index):
 
 ### 7.1 两步分解
 
-[`vllm/lora/punica_wrapper/punica_gpu.py#L203-L264`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/punica_wrapper/punica_gpu.py#L203-L264)
+`vllm/lora/punica_wrapper/punica_gpu.py#L203-L264`
 
 ```python
 def add_lora_linear(self, y, x, lora_a_stacked, lora_b_stacked, scale, output_slices):
@@ -305,7 +305,7 @@ Triton 内核中 float16 的 partial sum 累积精度不够，可能导致 LoRA 
 
 ### 7.2 SHRINK 阶段：`X @ A^T`
 
-[`vllm/lora/punica_wrapper/punica_gpu.py#L90-L121`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/punica_wrapper/punica_gpu.py#L90-L121)
+`vllm/lora/punica_wrapper/punica_gpu.py#L90-L121`
 
 ```python
 def add_shrink(self, y, x, lora_a_stacked, scale):
@@ -325,7 +325,7 @@ Triton kernel `lora_shrink` 的核心特征：
 
 ### 7.3 EXPAND 阶段：`buffer @ B^T`
 
-[`vllm/lora/punica_wrapper/punica_gpu.py#L123-L169`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/punica_wrapper/punica_gpu.py#L123-L169)
+`vllm/lora/punica_wrapper/punica_gpu.py#L123-L169`
 
 ```python
 def add_expand(self, y, x, lora_b_stacked, output_slices, offset_start=0, add_inputs=True):
@@ -344,7 +344,7 @@ def add_expand(self, y, x, lora_b_stacked, output_slices, offset_start=0, add_in
 
 ### 7.4 BaseLayerWithLoRA.apply() — 完整前向
 
-[`vllm/lora/layers/base_linear.py#L192-L236`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/layers/base_linear.py#L192-L236)
+`vllm/lora/layers/base_linear.py#L192-L236`
 
 ```python
 def apply(self, x, bias=None):
@@ -374,7 +374,7 @@ def _apply_lora_to_output(self, x, output):
 
 ### 8.1 LoRAKernelMeta — 元数据准备
 
-[`vllm/lora/ops/triton_ops/lora_kernel_metadata.py`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/ops/triton_ops/lora_kernel_metadata.py)
+`vllm/lora/ops/triton_ops/lora_kernel_metadata.py`
 
 ```python
 class LoRAKernelMeta:
@@ -429,7 +429,7 @@ dim 2 (space):           矩阵乘块的分布
 
 ### 9.2 实现
 
-[`vllm/lora/layers/base_linear.py#L238-L302`](file:///e:/cs336_note_and_hw-main/cs336_note_and_hw-main/HLIEvLLM-1.4.0rc0/vllm/lora/layers/base_linear.py#L238-L302)
+`vllm/lora/layers/base_linear.py#L238-L302`
 
 ```python
 def _apply_async_impl(self, x, bias=None):

@@ -41,3 +41,21 @@ Gated attention 的概念 score shape 是 `[B,24,T,L]`；单 token Decode 是 `[
 2. 分别跑文本 Prefill、普通 Decode、MTP 验证；保存每一阶段输入 token 数、position ids、各类状态长度与 Target logits shape。
 3. 构造“全部接受、首个拒绝、中间拒绝”三种情况，比较提交后的下一轮 logits 与从同一已提交前缀重新运行的结果；先定位首个差异层，再定位状态或算子。
 4. 多模态输入另列 Vision Encoder 与 projector，最终送入语言 decoder 的 hidden 必须是 `[B,T,5120]`。不要把图像 patch 的计算量直接套入文本 token 的 `2×参数量` 粗估。
+
+## 5. 混合层的计算与存储如何记账
+
+纯 softmax Attention 在单 token Decode 时，对 16 个 gated attention 层的历史读取下界可先按每层 `2×B×L×4×256×b` 字节估算；取 `B=1,L=2048,b=2`，是 **8 MiB/层**，16 层约 **128 MiB/步**的逻辑 K/V 读取。真实流量受分页、片上复用和精度影响。48 个 DeltaNet 层不按此公式算；它们读取和更新各自的循环状态，状态尺寸、门控与 chunk 实现必须从对应 checkpoint 的运行时核实。LM Head 单 token 主矩阵乘加约 `2×5120×248320≈2.54 GFLOPs`，也不能在“27B×2”的 Block 粗估中漏掉。
+
+沿数据流看，文本 hidden `[B,T,5120]` 逐层通过 DeltaNet 状态更新或 Gated Attention 的 KV 读取，再过 FFN；状态常在设备 HBM，kernel 将所需 tile 搬入片上存储。MTP 的候选 `[B,K]` 送 Target 验证后，暂态只在已接受的连续前缀上提交。旧的纯 Transformer 引擎如果只实现 KV 的回滚，即使 16 个 attention 层正确，也可能留下 48 个 DeltaNet 层的错误状态。工程上可用临时 buffer、状态快照或重算，但需用首个拒绝位置后的 Target logits 验证。
+
+```python
+def mixed_state_budget(batch, context, kv_heads=4, head_dim=256,
+                       gated_layers=16, bytes_per_element=2):
+    # 只统计 gated attention 的逻辑历史 K/V；DeltaNet 状态另记
+    per_layer = 2 * batch * context * kv_heads * head_dim * bytes_per_element
+    return per_layer, gated_layers * per_layer
+
+print(mixed_state_budget(1, 2048))
+```
+
+**思考题**：① 为什么 `H=5120` 不能用于把 `24×256` 的 Q 宽度替换掉？② MTP 首候选被拒绝时，除了 K/V，DeltaNet 状态应回到哪个前缀？③ 四芯有效 TOPS 很低时，如何用权重读取、状态读取、芯间通信和采样耗时区分瓶颈？

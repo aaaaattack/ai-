@@ -42,3 +42,26 @@
 ## 5. 小练习
 
 给定 logits `[2.0, 1.0, 0.0]`，手算 `temperature=1` 和 `0.5` 时的 softmax 分布，再分别做 `top-k=2`、`top-p=0.8`。记录候选集合、归一化概率和最终抽样输入；用 hw6 实现检查“首次越过阈值的 token”是否被保留。最后在 nano-vLLM 和 llama.cpp 中标出采样计算所在设备及 token 回传路径。
+
+## 6. 从概率定义推导边界行为
+
+原始 logits `z_i` 经温度 `τ>0` 后，`p_i=exp((z_i-m)/τ)/Σ_j exp((z_j-m)/τ)`，其中 `m=max(z)` 用于避免指数溢出。top-p 先按概率降序排列，再选最小的 `k` 使 `Σ_{i≤k}p_(i)≥p`；因此越过阈值的第 `k` 个必须保留。top-k 则直接保留排序前 `k` 个。过滤后再次归一化，才能用 multinomial 抽样。`τ→0` 的极限趋近 argmax，但工程上应显式走 greedy 分支，避免除零和并列最大值的实现歧义。
+
+采样前模型输出 `[B,V]` 的 logits 常留在设备内存；若在 Host 上做排序，需要传回 `B×V×b` 字节，还可能强制同步。设备端融合 sampler 可只把 `[B]` token id 回传。无论放哪边，FP32 转换、logsumexp、排序或扫描的时间都应从模型 forward 分开量，尤其在单 token Decode 时。
+
+```python
+import torch
+
+def sample_top_p(logits, temperature=1.0, top_p=0.9, generator=None):
+    assert logits.ndim == 1 and temperature > 0 and 0 < top_p <= 1
+    z = logits.float() / temperature
+    probs = torch.softmax(z, dim=-1)
+    ordered, ids = torch.sort(probs, descending=True)
+    keep = torch.cumsum(ordered, 0) - ordered < top_p  # 保留首次越阈值项
+    filtered = ordered * keep
+    filtered = filtered / filtered.sum()
+    local_id = torch.multinomial(filtered, 1, generator=generator)
+    return ids[local_id]
+```
+
+**思考题**：① 若先 top-k 再 top-p，与反过来执行会总得到同一分布吗？构造三项概率反例。② 当所有 logits 都是 `-inf` 时上面代码会怎样？生产 sampler 应如何处理？③ 如果只有最终文本不同，如何判断差异来自模型 logits、后处理还是随机抽样？

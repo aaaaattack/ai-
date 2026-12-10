@@ -2,6 +2,8 @@
 
 前置：先读[量化基础与 PTQ](../../04_量化/02_量化学习笔记与Roadmap.md)、[Compiler/Runtime 职责](../01_Compiler_Runtime与LUT职责边界.md)和[模型结构到静态图](01_模型结构到静态图_学习笔记.md)。本案例中的 HMONNX 是量化/图转换后的模型图产物，HMM 是编译后的设备执行产物；Golden 是比较各阶段输出的参考数据。先分清这些产物，再追脚本入口。
 
+这个流程出现的原因是动态图中的图像 token 数、Prefill 长度、Decode 状态和控制流会随请求变化，而静态图需要固定的输入契约。只把模型 `forward` 导出，可能丢失多模态拼接、position id、Cache 写入与 Host 后处理。因而先为 visual/prefill/decode/dit 分别构造代表性输入，再做 PTQ、导出、Golden 和编译；每一阶段都用同一个请求的 shape 与数值对齐。
+
 远端工程：`/workspace/921_embodied_ai/embodied_ai/spirit-v1.5_gpt`
 
 ## 1. 系统总览

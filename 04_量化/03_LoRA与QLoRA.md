@@ -112,3 +112,21 @@ LoRA 参数量小，不等于推理开销一定为零：
 - L7：把 merge、量化、导出误差放进 First Bad Stage 排查；
 - L8：比较 merged/unmerged 的 kernel 和内存开销；
 - L9：形成面向客户的适配、版本、验收和回退方案。
+
+## 十、从 shape 推导推理代价
+
+在推理时，输入 `X [M,K]`、基座 `W [N,K]`、LoRA `A [r,K]`、`B [N,r]`，有 `Y=XWᵀ+scale×(XAᵀ)Bᵀ`，形状依次是 `[M,N]、[M,r]、[M,N]`。unmerged 分支额外乘加约 `MKr+MrN` MAC；与基座 `MKN` MAC 比，比例约 `r(K+N)/(KN)`，还要计两组 adapter 权重与中间 `[M,r]` 的读取/写回。以前述 `K=4096,N=11008,r=16,M=1` 为例，LoRA 额外约 `241664 MAC`，基座约 `45.1M MAC`。计算比例小不保证延迟比例小，额外 kernel launch、量化基座解码与 adapter 调度在小 batch 时可能占主导。
+
+设备数据流是 `HBM 中的量化 W → 解量化或融合 Linear → 基座输出`，同时 `HBM 中 A/B → 片上低秩 GEMM → 增量输出 → 相加`。Merge 后可只执行一次 Linear，但合并权重的 dtype 与重新量化会改变数值路径；adapter 热切换则牺牲一些执行简洁性换取共享基座。用真实引擎记录 base、merge、unmerged 的 kernel 数、HBM 字节和 TPOT，才能判断收益。
+
+```python
+import torch
+
+def lora_linear(x, weight, a, b, alpha):
+    # x [M,K], weight [N,K], a [r,K], b [N,r]
+    assert x.shape[-1] == weight.shape[1] == a.shape[1]
+    assert a.shape[0] == b.shape[1] and b.shape[0] == weight.shape[0]
+    return torch.nn.functional.linear(x, weight) + (alpha / a.shape[0]) * (x @ a.T @ b.T)
+```
+
+**思考题**：① `r` 增大一倍，adapter 参数、额外 MAC 和潜在 kernel 开销各如何变化？② 量化 W 的 merge 前后即使 FP32 的 `W+BA` 相同，推理 logits 为何仍可能不同？③ 多 adapter 混批时，为什么参数很小却可能降低矩阵阵列利用率？

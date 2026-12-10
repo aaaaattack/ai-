@@ -52,3 +52,20 @@ MLP      = 6 × 4096 × 11008      = 270.53 MFLOPs
 ## 5. 代码练习与验收
 
 从目标模型 config 抄下 `H,I,n_q,n_kv,N_layers,vocab_size`，再在 Qwen3 代码中对应 QKV、O、gate/up、down 和 LM Head。做表：`Prefill S=128/2048`、`Decode L=128/2048`、`Verify S=4,L=2048`。每行给出投影、Attention、总 FLOPs、权重与 KV 读取字节数。最后解释：为什么 Decode FLOPs 增长很少时，延迟仍可能随上下文变长。
+
+## 6. 将 Attention 计算与 Cache 字节对齐
+
+上面的 `4BSLH` 是数学工作量，不是访存量。对一层 GQA，Decode 每次至少要读取历史 K/V 的逻辑元素 `2BLn_kv d`，若每元素 `b` 字节，则为 `2BLHkv b` 字节；还要写本轮的 `2B Hkv b` 字节。以练习参数 `B=1,L=2048,Hkv=1024,b=2`，历史 K/V 读量约 **8 MiB/层/步**。真实 HBM 读取可能因片上缓存、分页布局、重复载入而不同。Prefill 的 FlashAttention 通过 tile 在片上 SRAM 重用 K/V，避免将完整 `[B,n_q,S,S]` score 写到 HBM；这降低中间流量，不删除 `QKᵀ` 和 `AV` 的数学乘加。
+
+```python
+def block_budget(b, s, l, h, intermediate, q_heads, kv_heads, head_dim, elem_bytes=2):
+    q_width, kv_width = q_heads * head_dim, kv_heads * head_dim
+    linear = 2*b*s*(h*(q_width + 2*kv_width) + q_width*h + 3*h*intermediate)
+    attention_upper = 4*b*s*l*q_width
+    kv_read = 2*b*l*kv_width*elem_bytes
+    return linear, attention_upper, kv_read
+```
+
+这里不假定 `q_width=H`；有些模型的 Q 投影宽度不同。`attention_upper` 是矩形上界，Prefill 因果有效元素与 kernel 实际 tile 数另记。对照实际源码的投影 shape 校准参数后，才能用于模型报告。
+
+**思考题**：① 当 `L` 加倍而 `S=1`，哪两项随 `L` 增长？哪一项不变？② 若 GQA 将 `n_kv` 减半，Attention 算术量和 KV 逻辑读取量分别如何变化？③ 某 kernel 的 HBM 计数小于 8 MiB，能否断言漏读 Cache？还需要检查哪种缓存层？

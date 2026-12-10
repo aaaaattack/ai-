@@ -149,18 +149,29 @@ enforce_eager = False   → CUDA Graph ON
 ```python
 llm.generate(["Benchmark: "], SamplingParams())
 # 第一次运行：
-#   1. 加载模型权重到 GPU
-#   2. cuDNN/cuBLAS 首次编译 kernel
-#   3. allocate_kv_cache（显存分配）
-#   4. capture_cudagraph（预录制计算图）
+#   1. 已初始化的模型首次触发某些库的初始化/内核选择
+#   2. 可能发生首次内存分配、图捕获或缓存填充（取决于初始化路径）
 #
 # 后续运行：
-#   以上一次性开销已消除 → 实测的是纯推理吞吐
+#   排除已确认的一次性开销后，再测稳态请求时间；仍包含调度与采样
 ```
 
 ---
 
 ## 三、全链路学习回顾
+
+从最小例子到服务引擎的变化，是连续请求会使 `B`、每请求可见长度与 Cache 占用不断变化。若每步全量重算，长度为 `L` 的历史投影反复计算；缓存将历史投影保留，但增加 Scheduler、block table、slot mapping 与状态生命周期。一次 Prefill 的输入可记为 `[总 token 数]`，多个请求按 `cu_seqlens` 划段；Decode 通常每活跃请求一个新 token，逻辑 K/V 长度各不相同。物理数据经 HBM 中的权重与分页 KV、片上 tile、计算单元，回到 logits 和采样器；Host 调度与设备执行之间还有同步边界。
+
+```python
+# 伪代码：记录每轮真正交付的 token 和耗时，勿把 prefill 算进 decode 平均值
+for step in engine_steps:
+    batch = scheduler.schedule()                 # 各请求长度、block table
+    logits = runner.run(batch)                   # HBM 权重/KV → 片上计算
+    token_ids = sampler(logits)                  # [B,V] → [B]
+    scheduler.commit(batch, token_ids)           # 更新请求和 Cache 所有权
+```
+
+**思考题**：① `B` 增加但每请求 TPOT 变长、整机 tokens/s 上升，如何解释？② Prefill 与 Decode 混批时，为什么单看模型 Kernel 时间不足以说明用户感知延迟？③ 同一 prompt 的第二次调用更快，如何分开证明是权重预热、图捕获还是 prefix Cache 命中？
 
 ```
 前面学过的算子、采样与引擎章节，组成一条完整的推理链路：

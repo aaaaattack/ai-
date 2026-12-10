@@ -48,3 +48,18 @@ MTP 可能**提高输出 tokens/s，同时增加总计算量**；也可能因接
 | 同精度同 batch 下 MTP 比普通 Decode 慢 | 先拆 `t_d/t_v/t_o`，再变更 `K`；不要只看总耗时 |
 
 报告模板：`模型版本/量化方案/芯片型号×4/峰值口径/TP与PP/batch/prompt长度分布/输出长度/K/接受率/TTFT/TPOT/输出tokens/s/Target与Draft Ops/四芯分别的 TOPS/带宽/通信/采样耗时`。缺任何一项，结论需标为待验证。
+
+## 5. 按接受前缀核算一轮收益
+
+传统 Decode 一次 Target forward 通常交付一个 token；MTP 额外执行 Draft，然后一次 Target 验证多个候选。瓶颈从重复读取 Target 权重，转成 `Draft 计算 + 验证更宽的矩阵 + 状态暂存/回滚`。设每轮真实交付 `n_out` 个 token、耗时 `t_d+t_v+t_o`。若普通 Decode 的稳态每 token 时间是 `t_base`，则 MTP 当且仅当 `(t_d+t_v+t_o)/n_out < t_base` 才在此负载下缩短平均每 token 时间。这里的 `n_out` 必须按连续接受前缀与 bonus 规则计算，不能拿独立 token 的平均接受率直接替代。
+
+形状路径参见上图：候选 ids `[B,K] → Target 验证 logits [B,K(+1),V] → 连续接受数 [B] → 已提交前缀长度 [B]`。验证时 K/V 或循环状态可能暂时写入未接受位置；引擎必须在下一轮读状态前完成提交或回滚。性能计数也应分清“已计算的候选”与“交付的 token”，否则回滚计算被错误当成有效产出。
+
+```python
+def mtp_round(delivered_tokens, draft_s, verify_s, overhead_s, base_s_per_token):
+    elapsed = draft_s + verify_s + overhead_s
+    return {"seconds_per_output_token": elapsed / delivered_tokens,
+            "speedup_vs_base": base_s_per_token * delivered_tokens / elapsed}
+```
+
+**思考题**：① `K` 从 2 增至 4 后验证 FLOPs 增长、接受数不变，什么条件下仍能提速？② 28 TOPS 若以 wall time 为分母，而峰值使用四芯 FP16 dense 口径，量化模型是否能直接比较？③ 若最终输出吞吐上升而 Target kernel 利用率下降，如何用 `t_d/t_v/t_o` 和接受数定位原因？

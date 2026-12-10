@@ -1,5 +1,9 @@
 # 02｜NVTX 和 timeit — 推理性能观测
 
+> 前置：[FlashAttention](01_FlashAttention.md) 与 [Roofline](../../01_数值与计算基础/04_带宽算术强度与Roofline.md)。长序列时，中间 score 矩阵的物化会增加 HBM 读写；FlashAttention 用片上 tile 改变数据流。Profiler 的任务是验证这些字节和时间是否真的减少，同时避免把异步 launch 时间误当设备执行时间。
+
+对 `B` 个请求、`h` 个 Q head、长度 `S`，完整 FP16 score `[B,h,S,S]` 若写一次再读一次，理论中间流量就是 `2×B×h×S²×2` 字节。`B=1,h=32,S=2048` 时约 **512 MiB**，尚未计 softmax 的其他中间量；实际 fused kernel 可能从未物化此矩阵。观测时分别记录数学 `QKᵀ/AV` 工作量、HBM 计数器字节和 wall time，避免把“省下的逻辑中间量”当作真实测得的流量。
+
 > 学习路线：阶段4 Kernel 与性能优化（CS336 Chapter 2 hw1）
 > 对应文件：
 > - CS336：`chapter2/hw1/train_nvtx.py`（NVTX 标记）
