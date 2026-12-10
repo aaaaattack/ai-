@@ -1,5 +1,8 @@
 # L7 补充实战案例｜GR00T Prefill 精度 Debug
 
+![attention 的张量 shape 流转图](../02_模型结构及推理/diagrams/attention.svg)
+
+
 本案例不占用正式课号，留待后续学习。主属 L7，连接 L1（FX 与模型转换）、L2（Attention）、L3（校准与混精）、L8（性能代价）、L9（交付验收）。
 
 资料来源：用户提供的《GR00T prefill 精度问题：debug 思路》及本地 `example_gr00t/_tmp_prefill_fx_ptq_ablation.py`。以下实测数字来自用户记录，本次编课未运行原容器、量化框架或模型。记录中的最新证据优先于前期猜测。

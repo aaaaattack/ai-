@@ -1,5 +1,8 @@
 # 06｜nano-vllm vs HLIEvLLM 对比分析
 
+![engine 的张量 shape 流转图](../diagrams/engine.svg)
+
+
 > nano-vllm: 教学版 vLLM 核心，~1200 行 Python  
 > HLIEvLLM: 后摩智能生产级 vLLM fork，数万行 + 多个私有包
 

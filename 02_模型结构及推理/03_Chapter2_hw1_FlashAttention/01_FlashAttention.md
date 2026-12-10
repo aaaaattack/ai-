@@ -1,5 +1,8 @@
 # 01｜Flash Attention Triton Kernel
 
+![flash 的张量 shape 流转图](../diagrams/flash.svg)
+
+
 > 学习路线：阶段4 Kernel 与性能优化（CS336 Chapter 2 hw1）
 > 对应文件：
 > - CS336：`chapter2/hw1/triton_causal_forawrdflash_attention.py`（前向 kernel）

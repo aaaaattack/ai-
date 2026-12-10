@@ -1,5 +1,8 @@
 # 02｜Softmax — 数值稳定的归一化
 
+![softmax 的张量 shape 流转图](../diagrams/softmax.svg)
+
+
 > 学习路线：阶段1 算子层对比（CS336 hw3）
 > 对应文件：
 > - CS336 教学版：`chapter1/hw3/softmax.py`

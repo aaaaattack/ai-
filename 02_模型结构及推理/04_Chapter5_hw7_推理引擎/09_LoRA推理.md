@@ -1,5 +1,8 @@
 # 09｜LoRA 推理原理与实现
 
+![lora 的张量 shape 流转图](../diagrams/lora.svg)
+
+
 > P2 了解专题 1/4 | 源码参考：HLIEvLLM-1.4.0rc0 `vllm/lora/`、`vllm/config/lora.py`
 
 ---

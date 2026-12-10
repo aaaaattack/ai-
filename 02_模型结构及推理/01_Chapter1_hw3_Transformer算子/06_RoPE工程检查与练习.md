@@ -1,5 +1,8 @@
 # 06｜RoPE 工程检查与练习：让 Attention 知道 token 顺序
 
+![rope 的张量 shape 流转图](../diagrams/rope.svg)
+
+
 ## 一、为什么 Q/K/V 还不够
 
 前两节已介绍 Attention 和 RoPE：Attention 根据 Q 与 K 的相似度分配注意力；RoPE 为 Q/K 注入位置信息。本节通过检查题和工程案例巩固这两部分。

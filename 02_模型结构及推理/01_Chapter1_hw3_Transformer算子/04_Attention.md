@@ -1,5 +1,8 @@
 # 04｜Attention — 缩放点积 + 因果多头注意力
 
+![attention 的张量 shape 流转图](../diagrams/attention.svg)
+
+
 > 学习路线：阶段1 算子层对比（CS336 hw3 ↔ nano-vllm layers/）
 > 对应文件：
 > - CS336 教学版：`chapter1/hw3/scaled_dot_product_attention.py`

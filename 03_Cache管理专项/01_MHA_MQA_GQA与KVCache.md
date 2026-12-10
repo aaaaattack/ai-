@@ -1,5 +1,10 @@
 # 01｜MHA、MQA、GQA 与 KV Cache
 
+![qkv 的张量 shape 流转图](../02_模型结构及推理/diagrams/qkv.svg)
+
+![cache 的张量 shape 流转图](../02_模型结构及推理/diagrams/cache.svg)
+
+
 ## 一、本课学习顺序
 
 本课不会一次讲完，按以下顺序逐段学习并检查：

@@ -1,5 +1,8 @@
 # 08｜Transformer Block + 完整模型组装
 
+![block 的张量 shape 流转图](../diagrams/block.svg)
+
+
 > 学习路线：阶段2 模型组装对比（CS336 hw7 ↔ nano-vllm models/qwen3.py）
 > 对应文件：
 > - CS336 hw3（权重外置版）：`chapter1/hw3/transformer_block.py`

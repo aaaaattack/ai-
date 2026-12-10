@@ -1,5 +1,8 @@
 # 01｜引擎层 — Continuous Batching 调度
 
+![engine 的张量 shape 流转图](../diagrams/engine.svg)
+
+
 进入调度器前先区分两个阶段：**Prefill** 一次处理提示词，建立历史 K/V；**Decode** 每轮生成新 token，并读取此前保存在 **KV Cache** 中的 K/V，避免重复计算历史 token。下面的 `block_table` 是这份缓存的物理块索引；具体分配与复用由下一篇 PagedAttention 展开。
 
 > 学习路线：阶段3 推理引擎核心（nano-vllm engine/）

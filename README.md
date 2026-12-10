@@ -13,6 +13,6 @@
 | [06_精度Debug](06_精度Debug/) | Golden 对比、First Bad Stage/Tensor 与实战案例 |
 | [07_性能Debug](07_性能Debug/) | Prefill/Decode、投机解码、算子与端到端性能定位 |
 
-课程从 [AI/NPU 系统课程路线](00_学习路线与索引/01_AI_NPU系统课程路线.md) 进入。[CS336 章节学习顺序](02_模型结构及推理/README.md)与[投机解码专题](speculative-decoding-study/)分别保留其原有的代码和笔记关系。
+课程从 [AI/NPU 系统课程路线](00_学习路线与索引/01_AI_NPU系统课程路线.md) 进入。[CS336 章节学习顺序](02_模型结构及推理/README.md)、[推理源码对照与缺口清单](00_学习路线与索引/11_推理源码对照与缺口清单.md)与[投机解码专题](speculative-decoding-study/)分别保留其原有的代码和笔记关系。
 
 其他源码学习工程仍在 `llm_learning/`、`example_gr00t/`；`05_编译器与静态图/静态图与XH2工具链/XH2工具链与案例/` 是后续 XH2 图导出、编译和运行案例的归档位置。

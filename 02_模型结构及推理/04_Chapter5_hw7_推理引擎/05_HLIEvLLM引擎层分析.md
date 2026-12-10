@@ -1,5 +1,8 @@
 # 05｜HLIEvLLM 如何实现 Scheduler + BlockManager + PagedAttention
 
+![engine 的张量 shape 流转图](../diagrams/engine.svg)
+
+
 > 分析对象：`HLIEvLLM-1.4.0rc0`（后摩智能魔改的 vLLM）
 > 核心问题：编译产物是静态图，怎么实现动态调度和分页管理？
 

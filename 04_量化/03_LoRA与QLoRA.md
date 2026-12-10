@@ -1,5 +1,8 @@
 # L3 补充主题｜LoRA、QLoRA 与量化模型适配
 
+![lora 的张量 shape 流转图](../02_模型结构及推理/diagrams/lora.svg)
+
+
 本主题不占正式课号，放在 L3 量化基础之后、真实部署方案之前。它连接 L2 的 Transformer Linear、L3 的量化与混合精度、L7 的精度 Debug，以及 L9 的客户适配交付。
 
 ## 一、LoRA 解决什么问题

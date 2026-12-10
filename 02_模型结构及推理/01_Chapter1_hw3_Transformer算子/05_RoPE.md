@@ -1,5 +1,8 @@
 # 05｜RoPE 旋转位置编码 — 教学版 vs 工程版
 
+![rope 的张量 shape 流转图](../diagrams/rope.svg)
+
+
 > 学习路线：阶段1 算子层对比（CS336 hw3 ↔ nano-vllm layers/）
 > 对应文件：
 > - CS336 教学版：`chapter1/hw3/rope.py`

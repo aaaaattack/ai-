@@ -1,5 +1,8 @@
 # 02｜一个 Transformer Block 的计算量
 
+![block 的张量 shape 流转图](../02_模型结构及推理/diagrams/block.svg)
+
+
 前置：[计算量统计口径](01_计算量统计口径.md)。对照本地 [nano-vLLM Qwen3 代码](../02_模型结构及推理/04_Chapter5_hw7_推理引擎/nano-vllm/nanovllm/models/qwen3.py)：`Qwen3Attention` 的 QKV/O、`Qwen3MLP` 的 gate/up/down、`Qwen3DecoderLayer` 的两次 Norm 与残差。此处只算主要浮点乘加，真实模型尺寸应从目标模型 config 读取。
 
 ## 1. 符号与形状

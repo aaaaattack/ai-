@@ -1,5 +1,8 @@
 # 04｜端到端 — 使用与性能验证
 
+![engine 的张量 shape 流转图](../diagrams/engine.svg)
+
+
 > 学习路线：阶段5 端到端跑通
 > 对应文件：`nano-vllm/example.py` + `nano-vllm/bench.py`
 

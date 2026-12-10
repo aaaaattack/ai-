@@ -1,5 +1,8 @@
 # 02｜PagedAttention + Prefix Caching
 
+![cache 的张量 shape 流转图](../diagrams/cache.svg)
+
+
 前置：已读[Continuous Batching](01_ContinuousBatching.md)，知道 Prefill 建立历史 K/V、Decode 复用 KV Cache。本篇进一步解释缓存如何按 block 分配、寻址和共享。
 
 > 学习路线：阶段3 推理引擎核心（nano-vllm engine/）

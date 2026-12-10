@@ -1,5 +1,8 @@
 # L5 专题课｜Compiler、Runtime 与 LUT 职责边界
 
+![softmax 的张量 shape 流转图](../02_模型结构及推理/diagrams/softmax.svg)
+
+
 本专题暂不占正式课号。它连接 L3 量化基础、L5 Compiler/Runtime 与 L7 精度 Debug，并以 GR00T Prefill 中的量化 Softmax 为贯穿案例。
 
 ## 一、学习目标

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="758" viewBox="0 0 1080 758" role="img" aria-label="Decoder block: residual-stream shape contract">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/></marker></defs>
+<rect width="100%" height="100%" fill="#f8fafc"/>
+<text x="38" y="42" font-size="25" font-weight="700" fill="#0f172a">Decoder block: residual-stream shape contract</text>
+<text x="38" y="72" font-size="16" fill="#475569">H is unchanged across one decoder layer</text>
+<rect x="38" y="90" width="1000" height="100" rx="12" fill="#e0f2fe" stroke="#94a3b8"/>
+<text x="58" y="117" font-size="20" font-weight="700" fill="#0f172a">1. Input hidden x</text>
+<text x="58" y="146" font-size="17" font-family="Consolas, monospace" fill="#1d4ed8">[B,T,H]</text>
+<text x="58" y="172" font-size="16" fill="#334155">Residual stream</text>
+<line x1="538" y1="193" x2="538" y2="212" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="38" y="218" width="1000" height="100" rx="12" fill="#dcfce7" stroke="#94a3b8"/>
+<text x="58" y="245" font-size="20" font-weight="700" fill="#0f172a">2. Norm → QKV → attention → O</text>
+<text x="58" y="274" font-size="17" font-family="Consolas, monospace" fill="#1d4ed8">[B,T,H]</text>
+<text x="58" y="300" font-size="16" fill="#334155">Attention mixes token information</text>
+<line x1="538" y1="321" x2="538" y2="340" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="38" y="346" width="1000" height="100" rx="12" fill="#e0f2fe" stroke="#94a3b8"/>
+<text x="58" y="373" font-size="20" font-weight="700" fill="#0f172a">3. Residual add</text>
+<text x="58" y="402" font-size="17" font-family="Consolas, monospace" fill="#1d4ed8">[B,T,H]</text>
+<text x="58" y="428" font-size="16" fill="#334155">x + attention output</text>
+<line x1="538" y1="449" x2="538" y2="468" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="38" y="474" width="1000" height="100" rx="12" fill="#dcfce7" stroke="#94a3b8"/>
+<text x="58" y="501" font-size="20" font-weight="700" fill="#0f172a">4. Norm → gated MLP</text>
+<text x="58" y="530" font-size="17" font-family="Consolas, monospace" fill="#1d4ed8">[B,T,H]</text>
+<text x="58" y="556" font-size="16" fill="#334155">Channel mixing per token</text>
+<line x1="538" y1="577" x2="538" y2="596" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="38" y="602" width="1000" height="100" rx="12" fill="#e0f2fe" stroke="#94a3b8"/>
+<text x="58" y="629" font-size="20" font-weight="700" fill="#0f172a">5. Residual add / next layer</text>
+<text x="58" y="658" font-size="17" font-family="Consolas, monospace" fill="#1d4ed8">[B,T,H]</text>
+<text x="58" y="684" font-size="16" fill="#334155">Same interface for stacked layers</text>
+</svg>

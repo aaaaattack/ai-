@@ -1,4 +1,7 @@
 # 03｜Transformer、Q/K/V 与 Attention Tensor Shape
+
+![qkv 的张量 shape 流转图](../diagrams/qkv.svg)
+
 https://www.zhihu.com/question/445556653/answer/3254012065
 https://zhuanlan.zhihu.com/p/647130255
 ## 一、学习目标

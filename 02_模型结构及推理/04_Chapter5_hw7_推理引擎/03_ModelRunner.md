@@ -1,5 +1,8 @@
 # 03｜ModelRunner — 从调度到执行
 
+![engine 的张量 shape 流转图](../diagrams/engine.svg)
+
+
 > 学习路线：阶段3 推理引擎核心（nano-vllm engine/model_runner.py）
 > 对应文件：`nano-vllm/nanovllm/engine/model_runner.py`（257 行）
 

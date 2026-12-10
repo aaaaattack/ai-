@@ -1,5 +1,8 @@
 # 02｜Logits 后处理与采样
 
+![generation 的张量 shape 流转图](../diagrams/generation.svg)
+
+
 先读 [07_Inference](01_推理采样与自回归.md) 中的自回归循环、temperature 和 top-p。本页补普通生成时 `model forward → logits → token` 的工程链路，不涉及投机解码的验证/残差采样。
 
 ## 1. 从哪个位置取 logits

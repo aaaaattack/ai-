@@ -726,6 +726,8 @@ class ChannelMaxObserver:
 
 # 7. Transformer Block 为什么难量化
 
+![block 的张量 shape 流转图](../02_模型结构及推理/diagrams/block.svg)
+
 典型结构：
 
 ```text
@@ -11142,6 +11144,8 @@ Attention 的误差传播机制明显更复杂。
 ---
 
 # 36. Attention Quantization：Q/K 双边误差、Softmax 敏感性与 Temperature Drift
+
+![attention 的张量 shape 流转图](../02_模型结构及推理/diagrams/attention.svg)
 
 **系统讲解**：Attention 的误差具有双边传播特征：Q/K 量化误差共同影响 (QK^T)，score 的小变化再经过 Softmax 变成概率分布变化。若量化使 score 方差变小，attention 可能过于平坦；若方差变大，attention 可能过于尖锐，这可以用 temperature drift 描述。
 
