@@ -1,0 +1,41 @@
+# 02｜Logits 后处理与采样
+
+先读 [07_Inference](01_推理采样与自回归.md) 中的自回归循环、temperature 和 top-p。本页补普通生成时 `model forward → logits → token` 的工程链路，不涉及投机解码的验证/残差采样。
+
+## 1. 从哪个位置取 logits
+
+模型一次前向可能输出 `[B, S, V]`，每个位置都有词表分数。普通生成下一 token 只使用本轮末位置的 `[B, V]`；Prefill 结束与逐 token Decode 都遵守这个语义。先核对 position、batch/slot 和词表维，再查采样器。
+
+## 2. 处理顺序与输出
+
+典型链路是：
+
+```text
+原始 logits
+  → logit bias / 禁用 token / 语法约束
+  → 重复、频率、存在惩罚（依赖已生成历史）
+  → 温度缩放
+  → top-k、top-p 或 min-p 等候选截断（按实际配置）
+  → 归一化并抽样 / greedy argmax
+  → token_id、EOS 判断、回写下一轮输入
+```
+
+这是学习用流程图，**具体顺序以运行时 sampler chain 为准**；改变顺序通常会改变概率分布。`temperature=0` 通常走 greedy 分支，不能直接做 `logits / 0`。
+
+[llama.cpp 的 sampler chain](../../speculative-decoding-study/repos/llama.cpp/common/sampling.cpp) 展示了 top-k、top-p、min-p、temperature、penalties 与最后的 distribution sampler 如何组合。阅读时从 `common_sampler_init` 的 chain 组装，追到 `common_sampler_sample`，记录每步输入是否仍是 logits、是否已经归一化，以及历史 token 在何时进入惩罚器。
+
+[nano-vLLM 的 Sampler](../04_Chapter5_hw7_推理引擎/nano-vllm/nanovllm/layers/sampler.py) 则是更小的对照：它先把 logits 转 FP32，按 temperature 缩放并 softmax，随后用指数噪声的等价加权抽样形式取 argmax。它没有展示完整的 top-k/top-p/惩罚链，不能据此推断生产配置也没有这些步骤。
+
+## 3. 对照 CS336 练习里的 top-p
+
+[hw6 的 `top_p_sampling`](代码_hw6/inference.py) 先排序、累加、截断，再用 `torch.multinomial` 抽样。阅读重点是 top-p 应保留**累计概率首次越过阈值的 token**，至少保留一个候选。练习实现直接用 `cumsum > top_p` 清零，会把越界的那个 token 一并删掉；极端情况下候选全被删掉，归一化得到无效值。因此它适合用来识别边界条件，不宜原样作为生产采样器。原 [07_Inference](01_推理采样与自回归.md) 已有相关 bug 分析。
+
+## 4. 与性能优化的关系
+
+采样处理的是 `[B,V]` 而非模型的大矩阵；它的 FLOPs 通常不是主干算子的主要部分，但排序、全词表扫描、Host/Device 数据搬运及同步可能显著影响每 token 延迟。诊断时把 `model forward`、logits 传输、sampler chain、token 回写分段计时。尤其要比较 `B=1` 与批量生成、`top-k` 与 `top-p`、greedy 与随机采样，固定模型和输入长度。
+
+采样结果也受数值精度影响：检查 logits 是否含 NaN/Inf，temperature 是否有效，截断后概率和是否大于 0。不要只凭最终文本不同就认定模型精度异常；先固定随机种子和采样参数，再比较原始 logits 与采样后分布。
+
+## 5. 小练习
+
+给定 logits `[2.0, 1.0, 0.0]`，手算 `temperature=1` 和 `0.5` 时的 softmax 分布，再分别做 `top-k=2`、`top-p=0.8`。记录候选集合、归一化概率和最终抽样输入；用 hw6 实现检查“首次越过阈值的 token”是否被保留。最后在 nano-vLLM 和 llama.cpp 中标出采样计算所在设备及 token 回传路径。
