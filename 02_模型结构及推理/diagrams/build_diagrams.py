@@ -113,6 +113,26 @@ FLOWS = {
         ("Update fixed-size state", "S [B,h_state,d_k,d_v]", "State length does not grow with T"),
         ("Read state + output projection", "[B,T,H]", "Same decoder-layer interface as full attention"),
     ]),
+    "mla": ("MLA: compressed latent KV cache", "r=latent KV width; actual RoPE split and absorption depend on the model", [
+        ("Hidden token", "[B,T,H]", "Query and KV paths start here"),
+        ("KV down projection", "c_KV [B,T,r]", "Cache a latent vector per token"),
+        ("Latent cache", "[B,L,r]", "Smaller than full multi-head K/V when r is small"),
+        ("Reconstruct or absorb KV projections", "logical K/V [B,n,L,d]", "Kernel may avoid materializing full tensors"),
+        ("Attention output", "[B,T,H]", "Same external decoder-layer shape"),
+    ]),
+    "swa": ("Sliding-window attention: local visible keys", "Single-token Decode shown; W=window size; global layers may coexist", [
+        ("Query token", "Q [B,nq,1,d]", "Position ids remain global"),
+        ("Select visible local K/V", "K/V [B,nkv,min(L,W),d]", "Only a bounded recent window is visible"),
+        ("Masked local scores", "[B,nq,1,min(L,W)]", "Causal mask still applies inside the window"),
+        ("Output projection", "[B,1,H]", "Same block interface as global attention"),
+    ]),
+    "moe": ("MoE FFN: route tokens to selected experts", "E=number of experts  k=activated experts per token", [
+        ("Block hidden states", "[B,T,H]", "Attention has already mixed token information"),
+        ("Router logits", "[B,T,E]", "Score experts for each token"),
+        ("Top-k expert ids and weights", "[B,T,k]", "Dispatch only selected expert paths"),
+        ("Selected FFN outputs", "[B,T,k,H]", "Combine weighted expert outputs"),
+        ("MoE output", "[B,T,H]", "Return to the residual stream"),
+    ]),
 }
 
 

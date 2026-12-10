@@ -8,5 +8,5 @@
 | --- | --- |
 | 基础算子 | [RMSNorm](rmsnorm.svg)、[Softmax](softmax.svg)、[SwiGLU](swiglu.svg) |
 | 模型结构 | [Q/K/V](qkv.svg)、[RoPE](rope.svg)、[Decoder Block](block.svg)、[多模态融合](multimodal.svg)、[LoRA](lora.svg) |
-| 注意力机制 | [Causal Attention](attention.svg)、[FlashAttention](flash.svg)、[Gated DeltaNet](deltanet.svg) |
-| 推理状态与流程 | [生成循环](generation.svg)、[KV Cache](cache.svg)、[引擎](engine.svg)、[MTP](mtp.svg)、[Qwen3.8 混合层](qwen38.svg) |
+| 注意力机制 | [Causal Attention](attention.svg)、[FlashAttention](flash.svg)、[Gated DeltaNet](deltanet.svg)、[MLA](mla.svg)、[SWA](swa.svg) |
+| 推理状态与流程 | [生成循环](generation.svg)、[KV Cache](cache.svg)、[引擎](engine.svg)、[MTP](mtp.svg)、[Qwen3.8 混合层](qwen38.svg)、[MoE 路由](moe.svg) |
