@@ -46,10 +46,10 @@ TransformerBlock = PreNorm → Attention → +残差 → PreNorm → FFN → +�
 **Pre-Norm 模式**：先归一化再计算，残差加在子层输出上。
 
 $$
-\begin{aligned}\text{Post-Norm: }&y=\operatorname{Norm}(x+\operatorname{SubLayer}(x)),\\\text{Pre-Norm: }&y=x+\operatorname{SubLayer}(\operatorname{Norm}(x)).\end{aligned}
+\begin{aligned}\text{Post-Norm: }&y=\mathrm{Norm}(x+\mathrm{SubLayer}(x)),\\\text{Pre-Norm: }&y=x+\mathrm{SubLayer}(\mathrm{Norm}(x)).\end{aligned}
 $$
 
-$x$ 是子层输入，$y$ 是残差连接后的子层输出（Post-Norm 还包含最后的归一化）。$\operatorname{SubLayer}$ 表示注意力或前馈网络，$\operatorname{Norm}$ 表示该结构选用的归一化算子。
+$x$ 是子层输入，$y$ 是残差连接后的子层输出（Post-Norm 还包含最后的归一化）。$\mathrm{SubLayer}$ 表示注意力或前馈网络，$\mathrm{Norm}$ 表示该结构选用的归一化算子。
 
 ---
 

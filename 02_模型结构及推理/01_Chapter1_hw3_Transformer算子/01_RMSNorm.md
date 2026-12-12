@@ -16,7 +16,7 @@
 RMSNorm（Root Mean Square Normalization）是 LayerNorm 的简化版本，去掉了均值计算和偏移项：
 
 $$
-\operatorname{RMSNorm}(\mathbf{x})=\frac{\mathbf{x}}{\sqrt{\frac{1}{d}\sum_{i=1}^{d}x_i^2+\varepsilon}}\odot\boldsymbol{\gamma}
+\mathrm{RMSNorm}(\mathbf{x})=\frac{\mathbf{x}}{\sqrt{\frac{1}{d}\sum_{i=1}^{d}x_i^2+\varepsilon}}\odot\boldsymbol{\gamma}
 $$
 
 每个 token 的输入向量 $\mathbf{x}$ 有 $d$ 个特征，$x_i$ 是第 $i$ 个。$\varepsilon$ 用来稳定分母，$\boldsymbol{\gamma}$ 是逐特征学习的缩放权重，$\odot$ 表示逐元素乘法。
@@ -154,7 +154,7 @@ x * torch.rsqrt(variance + eps)
 对于每个 token 的 d_model 维向量 `x = [x₁, x₂, ..., x_d]`：
 
 $$
-\operatorname{mean}(\mathbf{x}^2)=\frac{1}{d}\sum_{i=1}^{d}x_i^2=\frac{x_1^2+x_2^2+\cdots+x_d^2}{d}
+\mathrm{mean}(\mathbf{x}^2)=\frac{1}{d}\sum_{i=1}^{d}x_i^2=\frac{x_1^2+x_2^2+\cdots+x_d^2}{d}
 $$
 
 $d$ 是单个 token 的特征数，$i$ 遍历特征，$x_i^2$ 是第 $i$ 个特征的平方。
@@ -162,7 +162,7 @@ $d$ 是单个 token 的特征数，$i$ 遍历特征，$x_i^2$ 是第 $i$ 个特�
 后续 `rsqrt(variance + eps)` 得到 `1/sqrt(mean(x²))`，乘以 x 后每个 token 的 RMS 归一化为 1：
 
 $$
-\operatorname{RMS}(\mathbf{x}_{\mathrm{norm}})=\sqrt{\frac{1}{d}\sum_{i=1}^{d}x_{\mathrm{norm},i}^{2}}\approx 1
+\mathrm{RMS}(\mathbf{x}_{\mathrm{norm}})=\sqrt{\frac{1}{d}\sum_{i=1}^{d}x_{\mathrm{norm},i}^{2}}\approx 1
 $$
 
 $x_{\mathrm{norm},i}$ 是归一化后、乘权重前的第 $i$ 个分量。对 $d$ 个分量计算均方根；当输入均方值远大于 $\varepsilon$ 时，该值接近 1。

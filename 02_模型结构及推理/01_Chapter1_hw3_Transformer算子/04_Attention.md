@@ -39,7 +39,7 @@ out = softmax(Q @ K^T / sqrt(d_k)) @ V
 四个步骤的数学拆解：
 
 $$
-\begin{aligned}S&=QK^{\mathsf T},\qquad d_k=\operatorname{size}(Q,-1),\\ A&=\operatorname{softmax}\!\left(\frac{S}{\sqrt{d_k}}\right),\\ O&=AV.\end{aligned}
+\begin{aligned}S&=QK^{\mathsf T},\qquad d_k=\mathrm{size}(Q,-1),\\ A&=\mathrm{softmax}\!\left(\frac{S}{\sqrt{d_k}}\right),\\ O&=AV.\end{aligned}
 $$
 
 $Q,K,V$ 是一个头的查询、键和值，$d_k$ 是查询与键的特征数。$S$ 保存未缩放的点积，$A$ 是沿键位置计算的权重，$O$ 是用这些权重聚合 $V$ 后的输出。

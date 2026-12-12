@@ -218,7 +218,7 @@ query token 位置 × key token 位置
 对 score 做 softmax 后，shape 不变：
 
 $$
-P=\operatorname{softmax}(S,\operatorname{dim}=-1),\qquad P\in\mathbb{R}^{B\times N_h\times T\times T}
+P=\mathrm{softmax}(S,\mathrm{dim}=-1),\qquad P\in\mathbb{R}^{B\times N_h\times T\times T}
 $$
 
 $P$ 是将分数 $S$ 沿最后一维归一化得到的权重。$B$ 是批大小，$N_h$ 是头数，两个 $T$ 依次表示查询长度和键长度（本例都是整段序列长度）。

@@ -14,7 +14,7 @@
 ## 一、Softmax 公式
 
 $$
-\operatorname{softmax}(\mathbf{x})_i=\frac{e^{x_i}}{\sum_j e^{x_j}}
+\mathrm{softmax}(\mathbf{x})_i=\frac{e^{x_i}}{\sum_j e^{x_j}}
 $$
 
 $\mathbf{x}$ 是同一行的 logits，$x_i$ 是第 $i$ 个类别的分数，$j$ 遍历该行所有类别。左侧是类别 $i$ 的概率。
@@ -263,7 +263,7 @@ probs = [0.7, 0.2, 0.1]   # 三个 token 的概率分布
 **定理**：从 Gumbel(0,1) 分布取独立噪声加到每个 log_prob 上，取最大值的索引等价于从原始类别分布中采样。
 
 $$
-\underset{i}{\operatorname{argmax}}\left(\log p_i+G_i\right)\sim\operatorname{Categorical}(\mathbf{p}),\qquad G_i\overset{\mathrm{iid}}{\sim}\operatorname{Gumbel}(0,1)
+\underset{i}{\mathrm{argmax}}\left(\log p_i+G_i\right)\sim\mathrm{Categorical}(\mathbf{p}),\qquad G_i\overset{\mathrm{iid}}{\sim}\mathrm{Gumbel}(0,1)
 $$
 
 $\mathbf{p}$ 是类别概率向量，$p_i$ 是第 $i$ 类的概率。每类独立抽取一个标准 Gumbel 噪声 $G_i$，最大值的下标就是采样结果。
@@ -273,7 +273,7 @@ Gumbel(0,1) 分布的 CDF：`P(G ≤ x) = exp(-exp(-x))`
 **证明直觉**（非严格）：
 
 $$
-\begin{aligned}\Pr\!\left(\underset{j}{\operatorname{argmax}}(\log p_j+G_j)=i\right)&=\Pr\!\left(G_i>\max_{j\ne i}\left[\log\frac{p_j}{p_i}+G_j\right]\right)=p_i,\\ F_G(t)&=e^{-e^{-t}},\qquad \Pr(G_i>t)=1-e^{-e^{-t}}.\end{aligned}
+\begin{aligned}\Pr\!\left(\underset{j}{\mathrm{argmax}}(\log p_j+G_j)=i\right)&=\Pr\!\left(G_i>\max_{j\ne i}\left[\log\frac{p_j}{p_i}+G_j\right]\right)=p_i,\\ F_G(t)&=e^{-e^{-t}},\qquad \Pr(G_i>t)=1-e^{-e^{-t}}.\end{aligned}
 $$
 
 $i$ 是候选类别，$j$ 遍历竞争类别，$G_i$ 和 $G_j$ 是各类的独立噪声。$t$ 是实数阈值，$F_G(t)$ 是标准 Gumbel 噪声小于等于 $t$ 的概率。含对数的推导取正概率类别。
@@ -281,7 +281,7 @@ $i$ 是候选类别，$j$ 遍历竞争类别，$G_i$ 和 $G_j$ 是各类的独�
 **nano-vllm 的等价变换**：
 
 $$
-\begin{aligned}E_i&\overset{\mathrm{iid}}{\sim}\operatorname{Exponential}(1),\quad G_i=-\log E_i\sim\operatorname{Gumbel}(0,1),\\ \underset{i}{\operatorname{argmax}}(\log p_i+G_i)&=\underset{i}{\operatorname{argmax}}\log\frac{p_i}{E_i}=\underset{i}{\operatorname{argmax}}\frac{p_i}{E_i}.\end{aligned}
+\begin{aligned}E_i&\overset{\mathrm{iid}}{\sim}\mathrm{Exponential}(1),\quad G_i=-\log E_i\sim\mathrm{Gumbel}(0,1),\\ \underset{i}{\mathrm{argmax}}(\log p_i+G_i)&=\underset{i}{\mathrm{argmax}}\log\frac{p_i}{E_i}=\underset{i}{\mathrm{argmax}}\frac{p_i}{E_i}.\end{aligned}
 $$
 
 $E_i$ 是为类别 $i$ 独立抽取的速率为 1 的指数噪声，$G_i$ 是变换后的 Gumbel 噪声。$p_i$ 是类别概率；对数单调递增，因此两种打分选中同一个下标。

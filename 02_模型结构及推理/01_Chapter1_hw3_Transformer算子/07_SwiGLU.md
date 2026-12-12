@@ -18,7 +18,7 @@ SwiGLU = **Swi**sh + **GLU**（Gated Linear Unit），是 LLM 中 FFN（前馈�
 ### 1.1 传统 FFN vs SwiGLU FFN
 
 $$
-\begin{aligned}\operatorname{FFN}(x)&=\operatorname{Linear}_2(\operatorname{ReLU}(\operatorname{Linear}_1(x))),\\\operatorname{SwiGLU}(x)&=\operatorname{Linear}_{\mathrm{down}}\!\left(\operatorname{SiLU}(\operatorname{Linear}_{\mathrm{gate}}(x))\odot\operatorname{Linear}_{\mathrm{up}}(x)\right).\end{aligned}
+\begin{aligned}\mathrm{FFN}(x)&=\mathrm{Linear}_2(\mathrm{ReLU}(\mathrm{Linear}_1(x))),\\\mathrm{SwiGLU}(x)&=\mathrm{Linear}_{\mathrm{down}}\!\left(\mathrm{SiLU}(\mathrm{Linear}_{\mathrm{gate}}(x))\odot\mathrm{Linear}_{\mathrm{up}}(x)\right).\end{aligned}
 $$
 
 $x$ 是输入隐藏向量。普通 FFN 依次使用两次线性投影。SwiGLU 的 gate 和 up 分别计算门控与特征，$\odot$ 将两者逐元素相乘，down 将结果投影回隐藏宽度。
@@ -26,14 +26,14 @@ $x$ 是输入隐藏向量。普通 FFN 依次使用两次线性投影。SwiGLU �
 ### 1.2 SiLU 激活函数
 
 $$
-\operatorname{SiLU}(x)=x\sigma(x)=\frac{x}{1+e^{-x}}
+\mathrm{SiLU}(x)=x\sigma(x)=\frac{x}{1+e^{-x}}
 $$
 
 $x$ 是一个标量输入，$\sigma(x)$ 是 sigmoid 函数，$e$ 是自然对数的底。对张量使用 SiLU 时，每个元素独立计算。
 
 ![SiLU 函数曲线，最低点约为 (−1.278, −0.278)，经过原点](../diagrams/silu-activation.svg)
 
-当 $x\to-\infty$ 时，曲线从下方趋近零。在原点附近，$\operatorname{SiLU}(x)\approx x/2$，斜率为 $1/2$。当 $x\to+\infty$ 时，曲线趋近直线 $y=x$。
+当 $x\to-\infty$ 时，曲线从下方趋近零。在原点附近，$\mathrm{SiLU}(x)\approx x/2$，斜率为 $1/2$。当 $x\to+\infty$ 时，曲线趋近直线 $y=x$。
 
 这些特性使 SwiGLU 在训练时梯度流动更稳定，推理时精度更高，已取代 ReLU 成为 LLM 标配。
 
