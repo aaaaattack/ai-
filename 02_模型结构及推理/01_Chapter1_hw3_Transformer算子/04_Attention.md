@@ -38,14 +38,9 @@ out = softmax(Q @ K^T / sqrt(d_k)) @ V
 
 四个步骤的数学拆解：
 
-```
-d_k = Q.shape[-1]                        # 缩放因子
-
-S = Q @ K^T                              # Step 1: 计算相关性分数矩阵
-S_scaled = S / sqrt(d_k)                 # Step 2: 缩放，防止梯度消失
-A = softmax(S_scaled, dim=-1)            # Step 3: 转成概率分布（每行和=1）
-out = A @ V                              # Step 4: 用注意力权重加权求和 V
-```
+$$
+\begin{aligned}S&=QK^{\mathsf T},\qquad d_k=\operatorname{size}(Q,-1),\\ A&=\operatorname{softmax}\!\left(\frac{S}{\sqrt{d_k}}\right),\\ O&=AV.\end{aligned}
+$$
 
 ### Step 1: `Q @ K^T` — 相关性分数矩阵
 
@@ -124,11 +119,9 @@ out = torch.matmul(attn_weights, V)
 # out:          (..., seq, d_v)   加权后的上下文表示
 ```
 
-```
-out[i] = Σⱼ A[i,j] * V[j]
-
-意思是: token_i 的输出 = 所有 token_j 的 value 按关注度加权求和
-```
+$$
+\mathbf{o}_i=\sum_j A_{ij}\mathbf{v}_j
+$$
 
 ---
 
@@ -178,13 +171,9 @@ class CausalMultiHeadAttention(nn.Module):
 
 **为什么用 `head_dim` 而不是 `d_k`？**
 
-```
-d_model = n_heads × head_dim
-        = 8       × 64
-        = 512
-
-每个头拿到的是 1/8 的维度，独立做 Attention，最后拼回来。
-```
+$$
+d_{\mathrm{model}}=n_{\mathrm{heads}}d_{\mathrm{head}}=8\times64=512
+$$
 
 ### 4.2 forward：QKV 投影 + 切分多头 + Attention + 拼接
 

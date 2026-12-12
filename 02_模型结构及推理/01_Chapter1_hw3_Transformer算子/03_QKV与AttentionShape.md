@@ -28,9 +28,9 @@ https://zhuanlan.zhihu.com/p/647130255
 
 通常：
 
-```text
-hidden_size = num_heads × head_dim
-```
+$$
+d_{\mathrm{model}}=n_{\mathrm{heads}}\,d_{\mathrm{head}}
+$$
 
 例如 `768 = 12 × 64`。
 
@@ -162,11 +162,9 @@ X: [batch_size, sequence_length, hidden_size]
 
 经过三组线性投影得到：
 
-```text
-Q = X × Wq
-K = X × Wk
-V = X × Wv
-```
+$$
+Q=XW_Q,\qquad K=XW_K,\qquad V=XW_V
+$$
 
 投影后初始 shape 仍可写成：
 
@@ -195,9 +193,9 @@ Q, K, V: [batch_size, sequence_length, hidden_size]
 
 每个 head 内计算：
 
-```text
-scores = Q × Kᵀ / sqrt(head_dim)
-```
+$$
+S=\frac{QK^{\mathsf T}}{\sqrt{d_{\mathrm{head}}}}
+$$
 
 Q 是 `[batch_size, num_heads, sequence_length, head_dim]`，K 转置后最后两维是 `[head_dim, sequence_length]`，因此：
 
@@ -213,17 +211,15 @@ query token 位置 × key token 位置
 
 对 score 做 softmax 后，shape 不变：
 
-```text
-P = softmax(scores): [batch_size, num_heads, sequence_length, sequence_length]
-```
+$$
+P=\operatorname{softmax}(S,\operatorname{dim}=-1),\qquad P\in\mathbb{R}^{B\times N_h\times T\times T}
+$$
 
 再与 V 相乘：
 
-```text
-output = P × V
-[batch_size, num_heads, sequence_length, sequence_length] × [batch_size, num_heads, sequence_length, head_dim]
-→ [batch_size, num_heads, sequence_length, head_dim]
-```
+$$
+O=PV,\qquad (B,N_h,T,T)\times(B,N_h,T,d_h)\longrightarrow(B,N_h,T,d_h)
+$$
 
 将 head 合并后：
 
@@ -291,9 +287,9 @@ head_dim=64
 
 **批改：正确。**
 
-```text
-head_dim = hidden_size / num_heads = 1024 / 16 = 64
-```
+$$
+d_{\mathrm{head}}=\frac{d_{\mathrm{model}}}{n_{\mathrm{heads}}}=\frac{1024}{16}=64
+$$
 
 ### 第 2 题｜Q/K/V shape
 

@@ -13,9 +13,9 @@
 
 ## 一、Softmax 公式
 
-```python
-softmax(x_i) = exp(x_i) / Σⱼ exp(xⱼ)
-```
+$$
+\operatorname{softmax}(\mathbf{x})_i=\frac{e^{x_i}}{\sum_j e^{x_j}}
+$$
 
 把任意实数向量转换为概率分布：所有输出在 (0,1)，和为 1。
 
@@ -62,9 +62,9 @@ exp(x) = [inf, e, e²]  → softmax = [nan, nan, nan]  ❌
 
 **解决**：减掉最大值，数学上等价：
 
-```
-exp(x_i) / Σexp(xⱼ) = exp(x_i - max) / Σexp(x_j - max)
-```
+$$
+\frac{e^{x_i}}{\sum_j e^{x_j}}=\frac{e^{x_i-m}}{\sum_j e^{x_j-m}},\qquad m=\max_j x_j
+$$
 
 因为分子分母同除以 `exp(max)`，比值不变。
 
@@ -258,42 +258,23 @@ probs = [0.7, 0.2, 0.1]   # 三个 token 的概率分布
 
 **定理**：从 Gumbel(0,1) 分布取独立噪声加到每个 log_prob 上，取最大值的索引等价于从原始类别分布中采样。
 
-```
-argmax_i (log(prob_i) + G_i)
-其中 G_i ~ Gumbel(0,1) 独立同分布
-等价于
-从 Categorical(prob) 中采样
-```
+$$
+\underset{i}{\operatorname{argmax}}\left(\log p_i+G_i\right)\sim\operatorname{Categorical}(\mathbf{p}),\qquad G_i\overset{\mathrm{iid}}{\sim}\operatorname{Gumbel}(0,1)
+$$
 
 Gumbel(0,1) 分布的 CDF：`P(G ≤ x) = exp(-exp(-x))`
 
 **证明直觉**（非严格）：
 
-```
-P(argmax 是 i) = P(log(p_i) + G_i > log(p_j) + G_j, for all j ≠ i)
-
-固定所有 j ≠ i，已知 G_j 的具体值：
-条件: G_i > log(p_j) - log(p_i) + G_j, for all j
-     = G_i > max_{j≠i}[log(p_j/p_i) + G_j]
-
-G_i ~ Gumbel(0,1):
-P(G_i > t) = 1 - GumbelCDF(t) = 1 - exp(-exp(-t))
-
-可以证明最终结果 = p_i
-```
+$$
+\begin{aligned}\Pr\!\left(\underset{j}{\operatorname{argmax}}(\log p_j+G_j)=i\right)&=\Pr\!\left(G_i>\max_{j\ne i}\left[\log\frac{p_j}{p_i}+G_j\right]\right)=p_i,\\ F_G(t)&=e^{-e^{-t}},\qquad \Pr(G_i>t)=1-e^{-e^{-t}}.\end{aligned}
+$$
 
 **nano-vllm 的等价变换**：
 
-```
-标准 Gumbel-max:
-  argmax(log(p_i) + G_i)   其中 G_i ~ Gumbel(0,1)
-
-等价变换（nano-vllm 的写法）:
-  G_i = -log(E_i)  其中 E_i ~ Exponential(1)
-  argmax(log(p_i) - log(E_i))
-= argmax(log(p_i / E_i))
-= argmax(p_i / E_i)    ← 这就是 nano-vllm 的 probs.div_(exponential_noise)
-```
+$$
+\begin{aligned}E_i&\overset{\mathrm{iid}}{\sim}\operatorname{Exponential}(1),\quad G_i=-\log E_i\sim\operatorname{Gumbel}(0,1),\\ \underset{i}{\operatorname{argmax}}(\log p_i+G_i)&=\underset{i}{\operatorname{argmax}}\log\frac{p_i}{E_i}=\underset{i}{\operatorname{argmax}}\frac{p_i}{E_i}.\end{aligned}
+$$
 
 #### 代码逐行
 

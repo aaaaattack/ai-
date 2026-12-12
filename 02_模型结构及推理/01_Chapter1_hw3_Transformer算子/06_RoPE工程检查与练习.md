@@ -34,10 +34,9 @@ token position 2：Q/K 再多旋转一段角度
 
 二维旋转的形式是：
 
-```text
-[x0']   [ cos(θ)  -sin(θ) ] [x0]
-[x1'] = [ sin(θ)   cos(θ) ] [x1]
-```
+$$
+\begin{bmatrix}x_0^{\prime}\\x_1^{\prime}\end{bmatrix}=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}\begin{bmatrix}x_0\\x_1\end{bmatrix}
+$$
 
 这里不要求手算三角函数。需要抓住两点：
 
@@ -48,9 +47,9 @@ token position 2：Q/K 再多旋转一段角度
 
 假设 Query 在位置 `query_position`，Key 在位置 `key_position`。RoPE 分别给它们旋转对应角度后，点积会与二者的角度差有关；这个差由二者的位置差决定：
 
-```text
-relative_position = query_position - key_position
-```
+$$
+\Delta p=p_{\mathrm{query}}-p_{\mathrm{key}}
+$$
 
 所以模型在计算“当前 token 应该关注哪个历史 token”时，既利用内容相似度，也能利用两者相隔多远、先后关系如何。
 
@@ -113,10 +112,9 @@ x = (x0, x1)
 
 在 token 位置 `token_position`，RoPE 给它一个角度 `θ(token_position)`，然后应用旋转矩阵：
 
-```text
-x0' = x0 × cos(θ) - x1 × sin(θ)
-x1' = x0 × sin(θ) + x1 × cos(θ)
-```
+$$
+\begin{aligned}x_0^{\prime}&=x_0\cos\theta-x_1\sin\theta,\\x_1^{\prime}&=x_0\sin\theta+x_1\cos\theta.\end{aligned}
+$$
 
 这一步不会改变二维向量的长度，只会改变它在平面中的方向。不同位置使用不同角度，因此同一个内容方向在不同位置会变成不同方向。
 
@@ -149,21 +147,21 @@ x1' = 1×1 + 0×0 = 1
 
 假设 Query 在 `query_position`，Key 在 `key_position`。它们分别旋转后再做点积：
 
-```text
-rotate(Q, θ_query) · rotate(K, θ_key)
-```
+$$
+\langle R(\theta_q)\mathbf q,R(\theta_k)\mathbf k\rangle
+$$
 
 二维旋转有一个重要性质：两个向量旋转后的夹角，等于原始夹角加上两个旋转角度之差。因此点积会依赖：
 
-```text
-θ_query - θ_key
-```
+$$
+\Delta\theta=\theta_q-\theta_k
+$$
 
 而角度由位置决定，所以这个差进一步对应：
 
-```text
-query_position - key_position
-```
+$$
+\Delta p=p_{\mathrm{query}}-p_{\mathrm{key}}
+$$
 
 这就是 RoPE 能表达相对位置的原因。它不是把“位置编号”作为一个新维度硬拼进去，而是把位置差编码进 Q/K 的相似度计算。
 
@@ -290,9 +288,9 @@ current_position    ：本次新 token 的位置
 
 通常：
 
-```text
-current_position = prompt_length + generated_length
-```
+$$
+p_{\mathrm{current}}=L_{\mathrm{prompt}}+L_{\mathrm{generated}}
+$$
 
 如果 prompt 长度为 4，已经生成 2 个 token，下一次 Decode 的新 token 位置就是 6。当前 Q 会读取位置 0 到 6 的 K/V；但只有位置 6 的新 K/V 在本步追加写入 Cache。
 

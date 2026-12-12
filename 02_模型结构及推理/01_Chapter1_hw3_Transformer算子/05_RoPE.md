@@ -31,27 +31,15 @@ RoPE 的直觉：**用一个旋转矩阵乘以向量，旋转角度取决于 tok
 
 ### 2D 旋转矩阵
 
-```
-位置 m 的向量  x_m = (x₁, x₂)
-旋转角度       θ_m = m * ω
-
-旋转后的向量:
-y₁ = x₁·cos(θ_m) - x₂·sin(θ_m)
-y₂ = x₁·sin(θ_m) + x₂·cos(θ_m)
-
-即： [y₁] = [cos(θ_m)  -sin(θ_m)] · [x₁]
-     [y₂]   [sin(θ_m)   cos(θ_m)]   [x₂]
-                    ↑ 标准的 2D 旋转矩阵
-```
+$$
+\begin{aligned}\theta_m&=m\omega,\\ \begin{bmatrix}y_1\\y_2\end{bmatrix}&=\begin{bmatrix}\cos\theta_m&-\sin\theta_m\\\sin\theta_m&\cos\theta_m\end{bmatrix}\begin{bmatrix}x_1\\x_2\end{bmatrix}.\end{aligned}
+$$
 
 ### RoPE 的核心性质：相对位置不变性
 
-```
-对于位置 m 和位置 n 的两个向量，旋转后做内积：
-
-⟨R(m)·q_m, R(n)·k_n⟩ = q_m^T · R(n-m) · k_n
-                        ↑ 只依赖相对位置 (n-m)，不依赖绝对位置 m 和 n！
-```
+$$
+\langle R(m)\mathbf q_m,R(n)\mathbf k_n\rangle=\mathbf q_m^{\mathsf T}R(n-m)\mathbf k_n
+$$
 
 这直接融入了 Attention 的 `Q·K^T` 计算，模型天然能感知相对位置。
 
@@ -59,18 +47,14 @@ y₂ = x₁·sin(θ_m) + x₂·cos(θ_m)
 
 高维向量（如 d_k=128）怎么旋转？— 把向量分成 d_k/2 对（64 对），每对独立做 2D 旋转，每对的旋转频率不同：
 
-```
-维度对 0: 频率 ω₀ = 1 / θ^(0/d_k)           → 旋转最慢（低频，感知远距离位置）
-维度对 1: 频率 ω₁ = 1 / θ^(2/d_k)           → 稍快
-维度对 2: 频率 ω₂ = 1 / θ^(4/d_k)           → 更快
-...
-维度对 63: 频率 ω₆₃ = 1 / θ^((d_k-2)/d_k)   → 旋转最快（高频，感知近距离位置）
-```
+$$
+\omega_i=\theta^{-2i/d_k},\qquad i=0,1,\ldots,\frac{d_k}{2}-1
+$$
 
 **θ (theta) — 底数超参数**：
-- θ = 10000（LLaMA 1/2）：最慢频率 = 1 弧度/token，最快 ≈ 1 弧度/token × sequence
-- θ = 500000（LLaMA 3）：增大 θ → 频率更低 → 能感知更长的序列 → 支持更大的 context length
-- θ = 1000000（Qwen3）：Qwen3 用的更大 base，支持 128K+ tokens
+- θ = 10000（LLaMA 1/2）：维度对 0 的角频率最高，为 1 弧度/token；随维度索引增大，角频率逐渐降低。
+- θ = 500000（LLaMA 3）：增大 θ 会降低高索引维度对的频率；实际可用上下文长度还取决于位置缩放和模型训练。
+- θ = 1000000（Qwen3）：具体 base 和可用上下文长度应以模型配置为准。
 
 ---
 

@@ -15,18 +15,17 @@
 
 RMSNorm（Root Mean Square Normalization）是 LayerNorm 的简化版本，去掉了均值计算和偏移项：
 
-```
-RMSNorm(x) = x / sqrt(mean(x²) + eps) * weight
-```
+$$
+\operatorname{RMSNorm}(\mathbf{x})=\frac{\mathbf{x}}{\sqrt{\frac{1}{d}\sum_{i=1}^{d}x_i^2+\varepsilon}}\odot\boldsymbol{\gamma}
+$$
 
 拆解为 4 步：
 
-```
-Step 1: variance = mean(x²)              ← 计算均方值（不是方差，因为没有减均值）
-Step 2: inv_rms = rsqrt(variance + eps)  ← 取倒数平方根
-Step 3: x_norm = x * inv_rms             ← 归一化
-Step 4: output = x_norm * weight         ← 逐元素缩放（可学习参数）
-```
+计算均方值、倒数均方根和可学习缩放：
+
+$$
+\begin{aligned}m_2&=\frac{1}{d}\sum_{i=1}^{d}x_i^2,\\r&=\frac{1}{\sqrt{m_2+\varepsilon}},\\\mathbf{x}_{\mathrm{norm}}&=r\mathbf{x},\\\mathbf{y}&=\mathbf{x}_{\mathrm{norm}}\odot\boldsymbol{\gamma}.\end{aligned}
+$$
 
 ### RMSNorm vs LayerNorm 对比
 
@@ -150,17 +149,15 @@ x * torch.rsqrt(variance + eps)
 
 对于每个 token 的 d_model 维向量 `x = [x₁, x₂, ..., x_d]`：
 
-```
-mean(x²) = (x₁² + x₂² + ... + x_d²) / d
-
-这就是该 token 向量的"平均能量"（mean square）
-```
+$$
+\operatorname{mean}(\mathbf{x}^2)=\frac{1}{d}\sum_{i=1}^{d}x_i^2=\frac{x_1^2+x_2^2+\cdots+x_d^2}{d}
+$$
 
 后续 `rsqrt(variance + eps)` 得到 `1/sqrt(mean(x²))`，乘以 x 后每个 token 的 RMS 归一化为 1：
 
-```
-RMS(x_norm) = sqrt(mean(x_norm²)) ≈ 1.0
-```
+$$
+\operatorname{RMS}(\mathbf{x}_{\mathrm{norm}})=\sqrt{\frac{1}{d}\sum_{i=1}^{d}x_{\mathrm{norm},i}^{2}}\approx 1
+$$
 
 ---
 

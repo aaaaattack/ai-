@@ -17,23 +17,15 @@ SwiGLU = **Swi**sh + **GLU**（Gated Linear Unit），是 LLM 中 FFN（前馈�
 
 ### 1.1 传统 FFN vs SwiGLU FFN
 
-```
-传统 FFN (原始 Transformer):
-  out = Linear₂(ReLU(Linear₁(x)))
-  2 个权重矩阵
-  ReLU 负值全截断为 0
-
-SwiGLU FFN (LLaMA / Qwen / ChatGLM):
-  out = Linear₂(SiLU(Linear_gate(x)) ⊙ Linear_up(x))
-  3 个权重矩阵，多了一个"门控"通道
-  SiLU 负值端允许小负值通过
-```
+$$
+\begin{aligned}\operatorname{FFN}(x)&=\operatorname{Linear}_2(\operatorname{ReLU}(\operatorname{Linear}_1(x))),\\\operatorname{SwiGLU}(x)&=\operatorname{Linear}_{\mathrm{down}}\!\left(\operatorname{SiLU}(\operatorname{Linear}_{\mathrm{gate}}(x))\odot\operatorname{Linear}_{\mathrm{up}}(x)\right).\end{aligned}
+$$
 
 ### 1.2 SiLU 激活函数
 
-```
-SiLU(x) = x * sigmoid(x) = x / (1 + e^(-x))
-```
+$$
+\operatorname{SiLU}(x)=x\sigma(x)=\frac{x}{1+e^{-x}}
+$$
 
 形状：
 ```
@@ -107,12 +99,9 @@ x: (batch, seq, d_model)
 
 **参数数量**：
 
-```
-w1: d_model × d_ff = 512 × 2048 = 1,048,576 参数
-w2: d_ff × d_model = 2048 × 512 = 1,048,576 参数
-w3: d_model × d_ff = 512 × 2048 = 1,048,576 参数
-总计: 3,145,728 参数
-```
+$$
+N_{\mathrm{params}}=2(d_{\mathrm{model}}d_{\mathrm{ff}})+d_{\mathrm{ff}}d_{\mathrm{model}}=3\times512\times2048=3{,}145{,}728
+$$
 
 对比传统 FFN（只有 w1 和 w2）：2,097,152 参数。SwiGLU 多了 50% 的 FFN 参数，这也解释了为什么同等参数量下 SwiGLU 效果更好。
 

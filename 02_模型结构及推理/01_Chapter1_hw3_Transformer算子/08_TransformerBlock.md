@@ -45,11 +45,9 @@ TransformerBlock = PreNorm → Attention → +残差 → PreNorm → FFN → +�
 
 **Pre-Norm 模式**：先归一化再计算，残差加在子层输出上。
 
-```
-Post-Norm (原始 Transformer):  x + Norm(SubLayer(x))
-Pre-Norm (LLaMA/Qwen):        x + SubLayer(Norm(x))
-                                 ↑ 先归一化，梯度更稳定
-```
+$$
+\begin{aligned}\text{Post-Norm: }&y=\operatorname{Norm}(x+\operatorname{SubLayer}(x)),\\\text{Pre-Norm: }&y=x+\operatorname{SubLayer}(\operatorname{Norm}(x)).\end{aligned}
+$$
 
 ---
 

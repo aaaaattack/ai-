@@ -22,7 +22,7 @@
 
 ## 2. 对照一层 Attention，而不是只看类名
 
-教材 MHA 用 `QKᵀ/√d → mask → softmax → AV`；Qwen3 的 GQA 仍做这个数学操作，只是 `n_kv<n_q`，每组 K/V 被多个 Q head 共享。Prefill 的 scores 是 `[B,n_q,T,T]` 的概念形状；带 Cache 的单 token Decode 则是 `[B,n_q,1,L]`，其中 `L` 是可见历史长度。FlashAttention 可以避免把完整 score 矩阵写到外存，**不会改变 Attention 的输入输出契约**。
+教材 MHA 计算 $S=QK^{\mathsf T}/\sqrt{d}$，再经过 mask、softmax 和 $AV$；Qwen3 的 GQA 仍做这个数学操作，只是 `n_kv<n_q`，每组 K/V 被多个 Q head 共享。Prefill 的 scores 是 `[B,n_q,T,T]` 的概念形状；带 Cache 的单 token Decode 则是 `[B,n_q,1,L]`，其中 `L` 是可见历史长度。FlashAttention 可以避免把完整 score 矩阵写到外存，**不会改变 Attention 的输入输出契约**。
 
 RoPE 只旋转 Q/K，不改张量 shape；位置 id 在 Prefill/Decode 交界必须连续。教材 GPT 的绝对位置 embedding 是加到 token 表示上的，因此不能把两者的 checkpoint 参数仅凭名称对应起来。结构变化涉及权重映射、位置语义和精度验证。
 
@@ -37,7 +37,7 @@ RoPE 只旋转 Q/K，不改张量 shape；位置 id 在 Prefill/Decode 交界必
 
 ## 4. 为什么从教材 GPT 走向 GQA 与 RoPE
 
-教材 MHA 让每个 Q head 保存一组 K/V，容易从 `QKᵀ` 公式理解，但长上下文 Decode 每一步要反复读历史 K/V。设每层 `n_q=32,d=128,L=2048`，FP16 缓存 K/V 是 `2×L×32×128×2 = 32 MiB`；如果改为 `n_kv=8` 的 GQA，同样长度是 **8 MiB**。这只是该层的逻辑缓存量，未计 block 对齐和多请求共享。Q head 仍有 32 个，Attention 的 score 概念形状仍是 `[B,32,1,L]`；省下的是 K/V 存储和相关投影、访存。RoPE 则使位置进入 Q/K 的旋转坐标，要求缓存中旧 K 与新 Q 使用连续的绝对 position id。两种变化解决的问题不同。
+教材 MHA 让每个 Q head 保存一组 K/V，容易从 `QKᵀ` 公式理解，但长上下文 Decode 每一步要反复读历史 K/V。设每层 `n_q=32,d=128,L=2048`，FP16 缓存 K/V 的逻辑容量为 $2Ln_{\mathrm{kv}}d\,b$；代入 $L=2048$、$n_{\mathrm{kv}}=32$、$d=128$、$b=2$ Byte，得到 **32 MiB**；改为 $n_{\mathrm{kv}}=8$ 的 GQA 时是 **8 MiB**。这只是该层的逻辑缓存量，未计 block 对齐和多请求共享。Q head 仍有 32 个，Attention 的 score 概念形状仍是 `[B,32,1,L]`；省下的是 K/V 存储和相关投影、访存。RoPE 则使位置进入 Q/K 的旋转坐标，要求缓存中旧 K 与新 Q 使用连续的绝对 position id。两种变化解决的问题不同。
 
 沿真实推理数据流看：`token id → embedding [B,T,H] → Q/K/V 投影 → K/V 写入 HBM Cache → Attention kernel 按 block 映射把历史 K/V tile 读入片上存储 → QKᵀ、softmax、AV → O 投影 [B,T,H] → LM head [B,T,V]`。教材的整段重算不跨轮保存 K/V；生产引擎把缓存所有权、请求长度和物理位置交给 Scheduler/Runner 管理。必须用相同前缀的原始 logits 对齐，不能只看生成文本。
 
