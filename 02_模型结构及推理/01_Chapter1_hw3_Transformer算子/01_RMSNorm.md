@@ -19,6 +19,8 @@ $$
 \operatorname{RMSNorm}(\mathbf{x})=\frac{\mathbf{x}}{\sqrt{\frac{1}{d}\sum_{i=1}^{d}x_i^2+\varepsilon}}\odot\boldsymbol{\gamma}
 $$
 
+每个 token 的输入向量 $\mathbf{x}$ 有 $d$ 个特征，$x_i$ 是第 $i$ 个。$\varepsilon$ 用来稳定分母，$\boldsymbol{\gamma}$ 是逐特征学习的缩放权重，$\odot$ 表示逐元素乘法。
+
 拆解为 4 步：
 
 计算均方值、倒数均方根和可学习缩放：
@@ -27,12 +29,14 @@ $$
 \begin{aligned}m_2&=\frac{1}{d}\sum_{i=1}^{d}x_i^2,\\r&=\frac{1}{\sqrt{m_2+\varepsilon}},\\\mathbf{x}_{\mathrm{norm}}&=r\mathbf{x},\\\mathbf{y}&=\mathbf{x}_{\mathrm{norm}}\odot\boldsymbol{\gamma}.\end{aligned}
 $$
 
+$m_2$ 是 $d$ 个输入分量 $x_i$ 的均方值，$r$ 是加上稳定项 $\varepsilon$ 后的倒数平方根。$\mathbf{x}_{\mathrm{norm}}$ 是缩放前的归一化向量，$\mathbf{y}$ 是逐元素乘以权重 $\boldsymbol{\gamma}$ 后的输出。
+
 ### RMSNorm vs LayerNorm 对比
 
 | | LayerNorm | RMSNorm |
 |---|---|---|
 | 均值计算 | `mean = x.mean(dim=-1)` | 不计算 |
-| 方差计算 | `var = ((x - mean)²).mean()` | `var = x².mean()` |
+| 归一化统计量 | `var = ((x - mean)²).mean()` | `mean_square = x².mean()` |
 | 偏移项 | `output = x_norm * weight + bias` | `output = x_norm * weight` |
 | 计算量 | 多一次 mean 和减法 | 更少 |
 | 适合 LLM | 训练稳定但开销大 | 开销小，LLaMA 系列标配 |
@@ -153,11 +157,15 @@ $$
 \operatorname{mean}(\mathbf{x}^2)=\frac{1}{d}\sum_{i=1}^{d}x_i^2=\frac{x_1^2+x_2^2+\cdots+x_d^2}{d}
 $$
 
+$d$ 是单个 token 的特征数，$i$ 遍历特征，$x_i^2$ 是第 $i$ 个特征的平方。
+
 后续 `rsqrt(variance + eps)` 得到 `1/sqrt(mean(x²))`，乘以 x 后每个 token 的 RMS 归一化为 1：
 
 $$
 \operatorname{RMS}(\mathbf{x}_{\mathrm{norm}})=\sqrt{\frac{1}{d}\sum_{i=1}^{d}x_{\mathrm{norm},i}^{2}}\approx 1
 $$
+
+$x_{\mathrm{norm},i}$ 是归一化后、乘权重前的第 $i$ 个分量。对 $d$ 个分量计算均方根；当输入均方值远大于 $\varepsilon$ 时，该值接近 1。
 
 ---
 
@@ -277,7 +285,7 @@ def add_rms_forward(self, x: torch.Tensor, residual: torch.Tensor) -> tuple:
 28 层的 Transformer Block，每层有 2 次残差加法：
   无融合: decode 每步额外 launch 56 个 add kernel（56 × 10μs = 0.56ms）
   有融合: 0 个额外 launch
-  假设一次 decode 耗时 2ms → 加速约 28%
+  若 0.56 ms 全部位于关键路径，原耗时 2 ms 将降至 1.44 ms，延迟下降 28%，加速比约为 1.39 倍
 ```
 
 **与驱动/HAL 层的关联**：HAL 层在实现 `add_rms_forward` 时需要确保：残差加法和 norm 归一化走同一条 DMA 路径，避免中间结果写回显存（在片上 SRAM 内完成）。
@@ -486,7 +494,7 @@ out = rms(x)
 assert out.shape == x.shape
 assert out.dtype == x.dtype
 
-# 数值验证：输出应该近似单位方差
+# 数值验证：权重全为 1 时，检查输出的均方根
 x = torch.randn(1000, d_model)
 out = rms(x)
 # 不带 weight 时，输出的 RMS 应该接近 1

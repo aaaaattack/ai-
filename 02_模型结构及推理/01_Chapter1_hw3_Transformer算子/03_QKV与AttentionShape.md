@@ -32,6 +32,8 @@ $$
 d_{\mathrm{model}}=n_{\mathrm{heads}}\,d_{\mathrm{head}}
 $$
 
+$d_{\mathrm{model}}$ 是隐藏宽度，$n_{\mathrm{heads}}$ 是头数，$d_{\mathrm{head}}$ 是每个头的宽度。这里采用将隐藏维度均分给各头的配置。
+
 例如 `768 = 12 × 64`。
 
 ---
@@ -166,6 +168,8 @@ $$
 Q=XW_Q,\qquad K=XW_K,\qquad V=XW_V
 $$
 
+$X$ 的每一行对应一个 token。$W_Q,W_K,W_V$ 是按右乘约定书写的投影矩阵，输出 $Q,K,V$ 分别是查询、键和值。
+
 投影后初始 shape 仍可写成：
 
 ```text
@@ -197,6 +201,8 @@ $$
 S=\frac{QK^{\mathsf T}}{\sqrt{d_{\mathrm{head}}}}
 $$
 
+$Q$ 和 $K$ 是单个头的查询与键，$\mathsf T$ 表示转置，$d_{\mathrm{head}}$ 是每个头的特征数。$S_{ij}$ 表示查询位置 $i$ 与键位置 $j$ 的缩放点积分数。
+
 Q 是 `[batch_size, num_heads, sequence_length, head_dim]`，K 转置后最后两维是 `[head_dim, sequence_length]`，因此：
 
 ```text
@@ -215,11 +221,15 @@ $$
 P=\operatorname{softmax}(S,\operatorname{dim}=-1),\qquad P\in\mathbb{R}^{B\times N_h\times T\times T}
 $$
 
+$P$ 是将分数 $S$ 沿最后一维归一化得到的权重。$B$ 是批大小，$N_h$ 是头数，两个 $T$ 依次表示查询长度和键长度（本例都是整段序列长度）。
+
 再与 V 相乘：
 
 $$
 O=PV,\qquad (B,N_h,T,T)\times(B,N_h,T,d_h)\longrightarrow(B,N_h,T,d_h)
 $$
+
+$O$ 是各头的输出，$P$ 是权重，$V$ 是值。每个批次、每个头独立做矩阵乘法，沿键位置求和；$B,N_h,T,d_h$ 依次是批大小、头数、序列长度和每头特征数。
 
 将 head 合并后：
 
@@ -290,6 +300,8 @@ head_dim=64
 $$
 d_{\mathrm{head}}=\frac{d_{\mathrm{model}}}{n_{\mathrm{heads}}}=\frac{1024}{16}=64
 $$
+
+$d_{\mathrm{model}}=1024$ 是隐藏宽度，$n_{\mathrm{heads}}=16$ 是等宽头的数量，$d_{\mathrm{head}}=64$ 是分给每个头的特征数。
 
 ### 第 2 题｜Q/K/V shape
 

@@ -42,6 +42,8 @@ $$
 \begin{aligned}S&=QK^{\mathsf T},\qquad d_k=\operatorname{size}(Q,-1),\\ A&=\operatorname{softmax}\!\left(\frac{S}{\sqrt{d_k}}\right),\\ O&=AV.\end{aligned}
 $$
 
+$Q,K,V$ 是一个头的查询、键和值，$d_k$ 是查询与键的特征数。$S$ 保存未缩放的点积，$A$ 是沿键位置计算的权重，$O$ 是用这些权重聚合 $V$ 后的输出。
+
 ### Step 1: `Q @ K^T` — 相关性分数矩阵
 
 ```
@@ -123,6 +125,8 @@ $$
 \mathbf{o}_i=\sum_j A_{ij}\mathbf{v}_j
 $$
 
+$i$ 是查询位置，$j$ 遍历键位置。$A_{ij}$ 是位置 $i$ 分给位置 $j$ 的权重，$\mathbf{v}_j$ 是该位置的值向量，$\mathbf{o}_i$ 是加权和。
+
 ---
 
 ## 三、CS336 Scaled Dot-Product Attention 源码逐行解析
@@ -174,6 +178,8 @@ class CausalMultiHeadAttention(nn.Module):
 $$
 d_{\mathrm{model}}=n_{\mathrm{heads}}d_{\mathrm{head}}=8\times64=512
 $$
+
+$d_{\mathrm{model}}$ 是隐藏宽度，本例的 $n_{\mathrm{heads}}=8$ 个头各有 $d_{\mathrm{head}}=64$ 个特征。
 
 ### 4.2 forward：QKV 投影 + 切分多头 + Attention + 拼接
 
@@ -450,7 +456,7 @@ class CausalMultiHeadAttentionNoWeight(nn.Module):
 ```
 无 RoPE 的 Attention:
   Q·K^T 内积只取决于 token 的内容，不感知 token 的位置
-  "我打你" 和 "你打我" 的 Attention 分数矩阵只是做了转置，语义完全不同但模型感受不到
+  "我打你" 和 "你打我" 的 Attention 分数矩阵会随输入同时重排行和列。对加位置编码和掩码之前的原始点积分数，有 S_new = P S Pᵀ，其中 P 是重排 token 的置换矩阵
 
 有 RoPE 的 Attention:
   Q 和 K 先按各自位置做旋转 → Q·K^T 的内积隐藏了相对位置信息

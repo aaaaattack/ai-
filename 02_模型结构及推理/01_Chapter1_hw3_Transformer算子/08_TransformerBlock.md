@@ -49,6 +49,8 @@ $$
 \begin{aligned}\text{Post-Norm: }&y=\operatorname{Norm}(x+\operatorname{SubLayer}(x)),\\\text{Pre-Norm: }&y=x+\operatorname{SubLayer}(\operatorname{Norm}(x)).\end{aligned}
 $$
 
+$x$ 是子层输入，$y$ 是残差连接后的子层输出（Post-Norm 还包含最后的归一化）。$\operatorname{SubLayer}$ 表示注意力或前馈网络，$\operatorname{Norm}$ 表示该结构选用的归一化算子。
+
 ---
 
 ## 三、CS336 两个版本对比
@@ -204,7 +206,7 @@ if not self.qkv_bias:
 ```
 Q·K 内积对 Q 和 K 的模长很敏感。
 如果 Q 或 K 的模长大 → softmax 分布极尖锐 → 梯度过小。
-QK Norm 把 Q 和 K 分别归一化到单位方差，稳定训练梯度。
+QK Norm 分别按每个头的 RMS 缩放 Q 和 K，再应用可学习权重，以控制点积的尺度。
 ```
 
 LLaMA 没有这个设计，这是 Qwen3 的创新。

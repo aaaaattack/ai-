@@ -38,6 +38,8 @@ $$
 \begin{bmatrix}x_0^{\prime}\\x_1^{\prime}\end{bmatrix}=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}\begin{bmatrix}x_0\\x_1\end{bmatrix}
 $$
 
+$x_0,x_1$ 是同一对特征的两个分量，上标 $\prime$ 表示旋转后的值，$\theta$ 是该维度对在当前位置的旋转角（弧度）。
+
 这里不要求手算三角函数。需要抓住两点：
 
 1. RoPE 只处理 Q 和 K，不处理 V；
@@ -50,6 +52,8 @@ $$
 $$
 \Delta p=p_{\mathrm{query}}-p_{\mathrm{key}}
 $$
+
+$p_{\mathrm{query}}$ 和 $p_{\mathrm{key}}$ 是两个 token 的位置索引。$\Delta p$ 按查询减键计算，单位为 token。
 
 所以模型在计算“当前 token 应该关注哪个历史 token”时，既利用内容相似度，也能利用两者相隔多远、先后关系如何。
 
@@ -116,6 +120,8 @@ $$
 \begin{aligned}x_0^{\prime}&=x_0\cos\theta-x_1\sin\theta,\\x_1^{\prime}&=x_0\sin\theta+x_1\cos\theta.\end{aligned}
 $$
 
+$x_0,x_1$ 是旋转前的一对分量，$x'_0,x'_1$ 是旋转后的一对分量，两式使用同一角度 $\theta$。
+
 这一步不会改变二维向量的长度，只会改变它在平面中的方向。不同位置使用不同角度，因此同一个内容方向在不同位置会变成不同方向。
 
 ### 6.1 一个最小例子
@@ -151,17 +157,23 @@ $$
 \langle R(\theta_q)\mathbf q,R(\theta_k)\mathbf k\rangle
 $$
 
+$\mathbf q,\mathbf k$ 是同一二维子空间中的查询和键。此处 $R(\theta)$ 按角度旋转，$\theta_q,\theta_k$ 分别是查询和键的旋转角，尖括号表示点积。
+
 二维旋转有一个重要性质：两个向量旋转后的夹角，等于原始夹角加上两个旋转角度之差。因此点积会依赖：
 
 $$
 \Delta\theta=\theta_q-\theta_k
 $$
 
+$\Delta\theta$ 是查询角减键角。把旋转合并到键一侧时，$R(\theta_q)^{\mathsf T}R(\theta_k)=R(-\Delta\theta)$。
+
 而角度由位置决定，所以这个差进一步对应：
 
 $$
 \Delta p=p_{\mathrm{query}}-p_{\mathrm{key}}
 $$
+
+$\Delta p$ 是查询位置减键位置。对角频率为 $\omega_i$ 的第 $i$ 个维度对，$\Delta\theta=\omega_i\Delta p$，因此合并到键一侧的旋转角为 $-\omega_i\Delta p$。
 
 这就是 RoPE 能表达相对位置的原因。它不是把“位置编号”作为一个新维度硬拼进去，而是把位置差编码进 Q/K 的相似度计算。
 
@@ -291,6 +303,8 @@ current_position    ：本次新 token 的位置
 $$
 p_{\mathrm{current}}=L_{\mathrm{prompt}}+L_{\mathrm{generated}}
 $$
+
+$p_{\mathrm{current}}$ 是本轮新 token 从 0 开始的位置，$L_{\mathrm{prompt}}$ 是已处理的提示词长度，$L_{\mathrm{generated}}$ 是已接受并写入缓存的生成 token 数。
 
 如果 prompt 长度为 4，已经生成 2 个 token，下一次 Decode 的新 token 位置就是 6。当前 Q 会读取位置 0 到 6 的 K/V；但只有位置 6 的新 K/V 在本步追加写入 Cache。
 

@@ -35,11 +35,15 @@ $$
 \begin{aligned}\theta_m&=m\omega,\\ \begin{bmatrix}y_1\\y_2\end{bmatrix}&=\begin{bmatrix}\cos\theta_m&-\sin\theta_m\\\sin\theta_m&\cos\theta_m\end{bmatrix}\begin{bmatrix}x_1\\x_2\end{bmatrix}.\end{aligned}
 $$
 
+$m$ 是 token 的位置索引，$\omega$ 是该维度对的角频率（弧度/token），$\theta_m$ 是旋转角（弧度）。$(x_1,x_2)$ 是原始分量，$(y_1,y_2)$ 是旋转后的分量。
+
 ### RoPE 的核心性质：相对位置不变性
 
 $$
 \langle R(m)\mathbf q_m,R(n)\mathbf k_n\rangle=\mathbf q_m^{\mathsf T}R(n-m)\mathbf k_n
 $$
+
+$m,n$ 分别是查询和键的位置，$\mathbf q_m,\mathbf k_n$ 是旋转前的向量。此处 $R(t)$ 按位置 $t$ 生成旋转矩阵，各维度对的角度为 $t\omega_i$；$\langle\cdot,\cdot\rangle$ 表示内积。
 
 这直接融入了 Attention 的 `Q·K^T` 计算，模型天然能感知相对位置。
 
@@ -50,6 +54,8 @@ $$
 $$
 \omega_i=\theta^{-2i/d_k},\qquad i=0,1,\ldots,\frac{d_k}{2}-1
 $$
+
+$d_k$ 是本例参与旋转的偶数维度，$i$ 是从 0 开始的维度对索引。$\theta$ 是频率底数，$\omega_i$ 是第 $i$ 对每前进一个 token 的旋转角（弧度/token）。
 
 **θ (theta) — 底数超参数**：
 - θ = 10000（LLaMA 1/2）：维度对 0 的角频率最高，为 1 弧度/token；随维度索引增大，角频率逐渐降低。
@@ -97,10 +103,10 @@ torch.arange(0, 128, 2).float() / 128
 
 self.theta ** (arange(0, d_k, 2).float() / d_k)
 # theta=10000 → [10000^0.0, 10000^0.0156, ..., 10000^0.984]
-#              [1.0, 1.157, ..., 8677.8]
+#              [1.0, 1.15478, ..., 8659.64]
 
 freqs = 1.0 / (theta ** ...)
-# → [1.0, 0.864, ..., 0.000115]
+# → [1.0, 0.86596, ..., 0.00011548]
 # 频率从高到低：高频感知近距离，低频感知远距离
 ```
 
@@ -426,7 +432,7 @@ def forward(self, positions, hidden_states):
    - 提示：Attention 中的 `Q·K^T` 需要感知相对位置，`attn_weight · V` 只是加权求和，不需要位置信息
 
 2. **LLaMA 3 把 θ 从 10000 调大到 500000，为什么能支持更长的 context？**
-   - 提示：θ 越大 → 频率越低 → 高频分量越不容易"转满一圈"出现混淆
+   - 提示：维度对 0 的角频率始终是 1 弧度/token。增大 θ 会拉长其余维度对的旋转周期
 
 3. **RoPE 的 cos/sin cache 在量化时应该怎么处理？**
    - 提示：cos 和 sin 是三角函数，值域 [-1, 1]，floating point 精度足够

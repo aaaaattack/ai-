@@ -21,27 +21,19 @@ $$
 \begin{aligned}\operatorname{FFN}(x)&=\operatorname{Linear}_2(\operatorname{ReLU}(\operatorname{Linear}_1(x))),\\\operatorname{SwiGLU}(x)&=\operatorname{Linear}_{\mathrm{down}}\!\left(\operatorname{SiLU}(\operatorname{Linear}_{\mathrm{gate}}(x))\odot\operatorname{Linear}_{\mathrm{up}}(x)\right).\end{aligned}
 $$
 
+$x$ 是输入隐藏向量。普通 FFN 依次使用两次线性投影。SwiGLU 的 gate 和 up 分别计算门控与特征，$\odot$ 将两者逐元素相乘，down 将结果投影回隐藏宽度。
+
 ### 1.2 SiLU 激活函数
 
 $$
 \operatorname{SiLU}(x)=x\sigma(x)=\frac{x}{1+e^{-x}}
 $$
 
-形状：
-```
-        │        ╱
-        │      ╱
-        │    ╱
-   ─────┼──╱──────→
-     ╱  │
-   ╱    │
-```
+$x$ 是一个标量输入，$\sigma(x)$ 是 sigmoid 函数，$e$ 是自然对数的底。对张量使用 SiLU 时，每个元素独立计算。
 
-特点：
-- x→+∞：sigmoid→1，SiLU≈x（近似线性）
-- x→0：sigmoid→0.5，SiLU≈0（光滑通过）
-- x→-∞：sigmoid→0，SiLU→0⁻（允许小负值，不直接截断）
-- 处处**光滑可导**（不像 ReLU 在 x=0 处有突变）
+![SiLU 函数曲线，最低点约为 (−1.278, −0.278)，经过原点](../diagrams/silu-activation.svg)
+
+当 $x\to-\infty$ 时，曲线从下方趋近零。在原点附近，$\operatorname{SiLU}(x)\approx x/2$，斜率为 $1/2$。当 $x\to+\infty$ 时，曲线趋近直线 $y=x$。
 
 这些特性使 SwiGLU 在训练时梯度流动更稳定，推理时精度更高，已取代 ReLU 成为 LLM 标配。
 
@@ -103,17 +95,17 @@ $$
 N_{\mathrm{params}}=2(d_{\mathrm{model}}d_{\mathrm{ff}})+d_{\mathrm{ff}}d_{\mathrm{model}}=3\times512\times2048=3{,}145{,}728
 $$
 
+$N_{\mathrm{params}}$ 统计三个无偏置投影的权重个数。$d_{\mathrm{model}}$ 是隐藏宽度，$d_{\mathrm{ff}}$ 是中间宽度；gate 和 up 各有一个升维矩阵，down 有一个降维矩阵。
+
 对比传统 FFN（只有 w1 和 w2）：2,097,152 参数。SwiGLU 多了 50% 的 FFN 参数，这也解释了为什么同等参数量下 SwiGLU 效果更好。
 
 ### 2.3 `nn.Linear` 的公式
 
-```
-nn.Linear(in_features, out_features):
-  output = input @ W.T + b
+$$
+Y=XW^{\mathsf T}+b
+$$
 
-对于 w1: input @ w1.T = (batch, seq, d_model) @ (d_model, d_ff)
-         = (batch, seq, d_ff)
-```
+$X$ 是输入，$W$ 按输出维、输入维存储，$b$ 沿批次和 token 维广播，$Y$ 是输出。这里的 gate 投影省略偏置，将每个 token 从 $d_{\mathrm{model}}$ 维映射到 $d_{\mathrm{ff}}$ 维。
 
 CS336 的注释特别说明了"注意讲义上是 Wx 这种列向量的形式出现，简单写法 self.w1(x) 就是按照行向量了"，因为 PyTorch 默认用行向量输入。
 
@@ -136,16 +128,12 @@ self.gate_up_proj = MergedColumnParallelLinear(
 
 **`MergedColumnParallelLinear`** 内部是一个合并的权重矩阵：
 
-```
-W_gate_up = [W_gate; W_up]
-            ↑     ↑
-          上半   下半
+$$
+W_{\mathrm{gate,up}}=\begin{bmatrix}W_{\mathrm{gate}}\\W_{\mathrm{up}}\end{bmatrix},
+\qquad [G,U]=XW_{\mathrm{gate,up}}^{\mathsf T}
+$$
 
-W_gate_up 形状: (2×intermediate_size, hidden_size) = (2048, 576)
-
-gate_up_proj(x) → matmul(x, W_gate_up^T) → (batch, seq, 2048)
-# 前 1024 维是 gate，后 1024 维是 up
-```
+$X$ 是输入，$W_{\mathrm{gate}}$ 和 $W_{\mathrm{up}}$ 分别包含 gate 和 up 的权重。按行堆叠得到形状为 $(2048,576)$ 的合并矩阵；输出沿最后一维拼接，前 1024 维是 $G$，后 1024 维是 $U$。
 
 **融合的收益**：
 
@@ -231,19 +219,11 @@ self.gate_up_proj = MergedColumnParallelLinear(
 
 继承自 `ColumnParallelLinear`，按**输出维度（列）**切分权重。
 
-```
-原始权重: W = (2×intermediate_size, hidden_size) = (2048, 576)
+$$
+Y_r=XW_r^{\mathsf T},\qquad Y_r=[G_r,U_r],\qquad r\in\{0,1\}
+$$
 
-TP=2 时，每张卡持有:
-  卡0: W₀ = (1024, 576)   ← 输出维度 / 2，输入维度不变
-  卡1: W₁ = (1024, 576)
-
-forward:
-  卡0: y₀ = x @ W₀.T  → (bs, seq, 1024)   ← 各自计算一半输出
-  卡1: y₁ = x @ W₁.T  → (bs, seq, 1024)
-
-  结果: y = [y₀, y₁]   ← 自然拼接，无需通信！
-```
+$r$ 是设备编号。两张卡共享相同输入 $X$，每张卡持有形状为 $(1024,576)$ 的局部权重 $W_r$。局部结果 $Y_r$ 包含各 512 维的 gate 分片 $G_r$ 和对应的 up 分片 $U_r$，可就地完成门控。
 
 **关键**：ColumnParallel 的输出是切分后的局部结果，但因为 gate_up_proj 的输出后续只做逐元素操作（chunk → silu → mul），不做跨卡计算，所以**不需要 all-reduce 通信**。
 
@@ -255,19 +235,11 @@ self.down_proj = RowParallelLinear(intermediate_size, hidden_size, bias=False)
 
 按**输入维度（行）**切分权重——和 ColumnParallel 刚好相反。
 
-```
-原始权重: W = (hidden_size, intermediate_size) = (576, 1024)
+$$
+Y_r=X_rW_r^{\mathsf T},\qquad Y=Y_0+Y_1
+$$
 
-TP=2 时，每张卡持有:
-  卡0: W₀ = (576, 512)   ← 输入维度 / 2，输出维度不变
-  卡1: W₁ = (576, 512)
-
-forward:
-  卡0: y₀ = x₀ @ W₀.T  → (bs, seq, 576)  ← 各自用局部输入算出完整输出
-  卡1: y₁ = x₁ @ W₁.T  → (bs, seq, 576)
-
-  结果: y = y₀ + y₁    ← 通过 all_reduce 求和 → 所有卡得到相同结果
-```
+$X_r$ 是第 $r$ 张卡持有的 512 维输入分片，$W_r$ 是对应的 $(576,512)$ 权重分片。每个 $Y_r$ 都有完整的 576 维输出宽度，跨卡求和得到完整输出 $Y$。
 
 **关键**：RowParallel 的输出是**部分和**，必须通过 `dist.all_reduce(y)` 把所有卡的结果加起来才是正确输出。
 
@@ -282,7 +254,7 @@ SwiGLU 的数据流:
   gate_up_proj (ColumnParallel)
     │  按输出列切分，无通信
     ▼
-  [gate | up] → 卡0: 前1024  卡1: 后1024
+  [gate | up] → 每卡持有对应的 gate 512 维和 up 512 维
     │  ↑ 各自独立
     ▼  ← chunk → silu → mul
   中间结果 (1024)   ← 每卡的输出是局部的
@@ -317,11 +289,11 @@ class RowParallelLinear(LinearBase):
 
 **`self.tp_rank == 0` 时才加 bias**：bias 加在所有卡上会导致重复加（每次 all_reduce 后再各自加 bias 就加多了），所以只有 rank 0 加，然后 all_reduce 广播给其他卡。`dist.all_reduce(y)` 默认操作是 `SUM`，所以：
 
-```
-卡0: y₀ + bias
-卡1: y₁ + (无 bias)
-all_reduce(SUM): 结果 = (y₀ + bias) + y₁ = y₀ + y₁ + bias  ← 正确！bias 只加了一次
-```
+$$
+Y=(Y_0+b)+Y_1=Y_0+Y_1+b
+$$
+
+$Y_0,Y_1$ 是两张卡的局部乘积，$b$ 是偏置。本例只在卡 0 加入偏置，再通过 all-reduce 求和得到 $Y$。
 
 #### 补充：如何区分输入维度和输出维度
 

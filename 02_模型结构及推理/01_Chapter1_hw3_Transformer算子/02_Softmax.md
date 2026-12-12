@@ -17,6 +17,8 @@ $$
 \operatorname{softmax}(\mathbf{x})_i=\frac{e^{x_i}}{\sum_j e^{x_j}}
 $$
 
+$\mathbf{x}$ 是同一行的 logits，$x_i$ 是第 $i$ 个类别的分数，$j$ 遍历该行所有类别。左侧是类别 $i$ 的概率。
+
 把任意实数向量转换为概率分布：所有输出在 (0,1)，和为 1。
 
 ---
@@ -57,7 +59,7 @@ x.max(dim=-1)
 
 ```python
 x = [1000, 1, 2]
-exp(x) = [inf, e, e²]  → softmax = [nan, nan, nan]  ❌
+exp(x) = [inf, e, e²]  → softmax = [nan, 0, 0]  ❌
 ```
 
 **解决**：减掉最大值，数学上等价：
@@ -65,6 +67,8 @@ exp(x) = [inf, e, e²]  → softmax = [nan, nan, nan]  ❌
 $$
 \frac{e^{x_i}}{\sum_j e^{x_j}}=\frac{e^{x_i-m}}{\sum_j e^{x_j-m}},\qquad m=\max_j x_j
 $$
+
+$m$ 是当前行的最大 logit，$i$ 是待求概率的类别，$j$ 是求和下标。分子、分母同时乘以 $e^{-m}$，比值保持不变。
 
 因为分子分母同除以 `exp(max)`，比值不变。
 
@@ -262,6 +266,8 @@ $$
 \underset{i}{\operatorname{argmax}}\left(\log p_i+G_i\right)\sim\operatorname{Categorical}(\mathbf{p}),\qquad G_i\overset{\mathrm{iid}}{\sim}\operatorname{Gumbel}(0,1)
 $$
 
+$\mathbf{p}$ 是类别概率向量，$p_i$ 是第 $i$ 类的概率。每类独立抽取一个标准 Gumbel 噪声 $G_i$，最大值的下标就是采样结果。
+
 Gumbel(0,1) 分布的 CDF：`P(G ≤ x) = exp(-exp(-x))`
 
 **证明直觉**（非严格）：
@@ -270,11 +276,15 @@ $$
 \begin{aligned}\Pr\!\left(\underset{j}{\operatorname{argmax}}(\log p_j+G_j)=i\right)&=\Pr\!\left(G_i>\max_{j\ne i}\left[\log\frac{p_j}{p_i}+G_j\right]\right)=p_i,\\ F_G(t)&=e^{-e^{-t}},\qquad \Pr(G_i>t)=1-e^{-e^{-t}}.\end{aligned}
 $$
 
+$i$ 是候选类别，$j$ 遍历竞争类别，$G_i$ 和 $G_j$ 是各类的独立噪声。$t$ 是实数阈值，$F_G(t)$ 是标准 Gumbel 噪声小于等于 $t$ 的概率。含对数的推导取正概率类别。
+
 **nano-vllm 的等价变换**：
 
 $$
 \begin{aligned}E_i&\overset{\mathrm{iid}}{\sim}\operatorname{Exponential}(1),\quad G_i=-\log E_i\sim\operatorname{Gumbel}(0,1),\\ \underset{i}{\operatorname{argmax}}(\log p_i+G_i)&=\underset{i}{\operatorname{argmax}}\log\frac{p_i}{E_i}=\underset{i}{\operatorname{argmax}}\frac{p_i}{E_i}.\end{aligned}
 $$
+
+$E_i$ 是为类别 $i$ 独立抽取的速率为 1 的指数噪声，$G_i$ 是变换后的 Gumbel 噪声。$p_i$ 是类别概率；对数单调递增，因此两种打分选中同一个下标。
 
 #### 代码逐行
 

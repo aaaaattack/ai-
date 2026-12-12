@@ -41,6 +41,8 @@ MoE 改的是 Block 的 FFN 支路，不是把 Attention 的 Q/K/V 换掉。Rout
 
 全局 Attention 的 Decode 要读随 `L` 增长的 KV。MLA 改**每个位置存什么**：若只看 latent，读取字节约为 $BLrb$，再加位置分支和实现所需的投影；与 GQA 的 $2BLn_{\mathrm{kv}}db$ 必须用同一 dtype 比。SWA 改**能读多少位置**：局部层最多读 `min(L,W)` 个位置，但窗口外的信息也不能再由该层直接读取。MoE 不直接缩短 KV：它减少的是每 token 激活 FFN 专家的计算，相应增加 router、token dispatch/combine 和专家权重调入开销。不能把三者的节省相加后称为同一块内存收益。
 
+这里 $B$ 是批大小，$L$ 是历史长度，$r$ 是 latent 宽度，$b$ 是每个元素的字节数。$n_{\mathrm{kv}}$ 是 KV 头数，$d$ 是每头宽度，因子 2 对应 K 和 V。$W$ 是以 token 计的窗口宽度。
+
 数据流中，MLA latent 或 SWA 的窗口 K/V 仍需从 HBM 按 tile 取到片上，再供 Attention 计算；MoE 在 Attention 输出 `[B,T,H]` 后先算 router `[B,T,E]`，按 expert id 把 token 发送给专家，算完再合并到原 token 顺序。跨设备专家使 dispatch 包含通信；当 `B×T` 很小时，专家 GEMM 可能填不满阵列。模型源码要核对 latent 是否真的以压缩形式保存在 Cache，以及是否有独立位置分支；教学实现的名称不足以证明部署布局。
 
 ```python
