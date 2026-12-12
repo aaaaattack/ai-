@@ -11,7 +11,7 @@ s_t=W_R x_t,\qquad I_t=\mathrm{TopKIndices}(s_t,k),\qquad
 p_{t,e}=\frac{\exp(s_{t,e})}{\sum_{j\in I_t}\exp(s_{t,j})}\quad(e\in I_t)
 $$
 
-$x_t$ 是 token $t$ 的隐藏向量，$W_R$ 是路由权重，$s_t$ 包含全部 $E$ 个专家的分数。$I_t$ 保存这次选中的 $k$ 个专家编号，$p_{t,e}$ 是专家 $e$ 的混合权重，$j$ 遍历入选专家。源码先对 scores 做 topk，再对 topk_scores 做 softmax。例如分数为 $(2,1,0)$ 且 $k=2$ 时，前两位专家的权重约为 0.731 和 0.269。
+<i>x<sub>t</sub></i> 是 token <i>t</i> 的隐藏向量，<i>W<sub>R</sub></i> 是路由权重，<i>s<sub>t</sub></i> 包含全部 <i>E</i> 个专家的分数。<i>I<sub>t</sub></i> 保存这次选中的 <i>k</i> 个专家编号，<i>p<sub>t,e</sub></i> 是专家 <i>e</i> 的混合权重，<i>j</i> 遍历入选专家。源码先对 scores 做 topk，再对 topk_scores 做 softmax。例如分数为 <i>(2,1,0)</i> 且 <i>k=2</i> 时，前两位专家的权重约为 0.731 和 0.269。
 
 ## 专家计算与合并
 
@@ -20,14 +20,14 @@ f_e(x)=W_{3,e}\big[\mathrm{SiLU}(W_{1,e}x)\odot(W_{2,e}x)\big],
 \qquad y_t=\sum_{e\in I_t}p_{t,e}f_e(x_t)
 $$
 
-$W_{1,e}$、$W_{2,e}$ 将隐藏宽度 $D$ 投影到专家中间宽度 $F$，$W_{3,e}$ 投影回 $D$。$\odot$ 是逐元素乘法。$f_e$ 是专家输出，$y_t$ 是同一 token 的加权和。源码把批次和序列维展平，用 index_select 取某专家收到的 token，再用 index_add_ 累加到原行。若直接覆盖输出，一个 token 只会留下最后一位专家的贡献。
+<i>W<sub>1,e</sub></i>、<i>W<sub>2,e</sub></i> 将隐藏宽度 <i>D</i> 投影到专家中间宽度 <i>F</i>，<i>W<sub>3,e</sub></i> 投影回 <i>D</i>。<i>⊙</i> 是逐元素乘法。<i>f<sub>e</sub></i> 是专家输出，<i>y<sub>t</sub></i> 是同一 token 的加权和。源码把批次和序列维展平，用 `index_select` 取某专家收到的 token，再用 `index_add_` 累加到原行。若直接覆盖输出，一个 token 只会留下最后一位专家的贡献。
 
 $$
 N_{\mathrm{weights}}=DE+3EDF,\qquad
 C_{\mathrm{linear/token}}\approx 2DE+6kDF
 $$
 
-$N$ 统计本例无偏置 router 和所有专家的权重个数。$C$ 按一次乘加计两个 FLOP，仅估算每 token 的线性层运算。第一项对应 router 对全部专家打分，第二项对应入选专家的三个投影。实际延迟还受 gather、加权合并以及每个专家收到多少 token 影响。该教学实现逐专家循环，在多芯部署中还需对照实际 dispatch/combine 通信。
+<i>N</i> 统计本例无偏置 router 和所有专家的权重个数。<i>C</i> 按一次乘加计两个 FLOP，仅估算每 token 的线性层运算。第一项对应 router 对全部专家打分，第二项对应入选专家的三个投影。实际延迟还受 gather、加权合并以及每个专家收到多少 token 影响。该教学实现逐专家循环，在多芯部署中还需对照实际 dispatch/combine 通信。
 
 ## 对照源码运行
 

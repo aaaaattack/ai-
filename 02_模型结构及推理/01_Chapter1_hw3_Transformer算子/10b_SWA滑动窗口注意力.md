@@ -11,25 +11,25 @@ J_t=\{j:\max(0,t-W+1)\le j\le t\},\qquad
 M_{tj}=\begin{cases}0&j\in J_t\\-\infty&j\notin J_t\end{cases}
 $$
 
-$t$ 和 $j$ 是从零开始的查询和键的绝对位置，$W$ 是含当前位置在内的窗口宽度，$J_t$ 是可见键集合。加性掩码 $M_{tj}$ 使不可见位置在 softmax 后得到零权重。源码用布尔条件 diff < 0 或 diff >= W 选出这些位置。
+<i>t</i> 和 <i>j</i> 是从零开始的查询和键的绝对位置，<i>W</i> 是含当前位置在内的窗口宽度，<i>J<sub>t</sub></i> 是可见键集合。加性掩码 <i>M<sub>tj</sub></i> 使不可见位置在 softmax 后得到零权重。源码用布尔条件 diff < 0 或 diff >= W 选出这些位置。
 
 $$
 a_{tj}=\mathrm{softmax}_j\!\left(q_t^{\mathsf T}k_j/\sqrt d+M_{tj}\right),
 \qquad o_t=\sum_{j\in J_t} a_{tj}v_j
 $$
 
-这里省略了头下标。$q_t$ 是当前查询，$k_j,v_j$ 是位置 $j$ 的键和值，$d$ 是头宽，$a_{tj}$ 是归一化权重，$o_t$ 是该头的输出。单 token 解码的可见键数最多为 $W$。上游的整段无缓存 forward 仍先计算稠密分数矩阵再遮盖，因此部署端的实际算量取决于使用的 kernel。
+这里省略了头下标。<i>q<sub>t</sub></i> 是当前查询，<i>k<sub>j</sub>,v<sub>j</sub></i> 是位置 <i>j</i> 的键和值，<i>d</i> 是头宽，<i>a<sub>tj</sub></i> 是归一化权重，<i>o<sub>t</sub></i> 是该头的输出。单 token 解码的可见键数最多为 <i>W</i>。上游的整段无缓存 forward 仍先计算稠密分数矩阵再遮盖，因此部署端的实际算量取决于使用的 kernel。
 
 ## 为什么分块 Prefill 不能只留下最后 W 个键
 
-取 $W=3$，历史位置为 0、1、2，本轮一次送入 3、4。查询 3 需要键 **1、2、3**，查询 4 需要键 **2、3、4**。本轮需要的并集是 1 到 4，结束后只需为下一轮保存 2、3、4。
+取 <i>W=3</i>，历史位置为 0、1、2，本轮一次送入 3、4。查询 3 需要键 **1、2、3**，查询 4 需要键 **2、3、4**。本轮需要的并集是 1 到 4，结束后只需为下一轮保存 2、3、4。
 
 $$
 L_{\mathrm{read}}=\min(L_{\mathrm{old}}+T,W+T-1),\qquad
 L_{\mathrm{save}}=\min(L_{\mathrm{old}}+T,W)
 $$
 
-$L_{\mathrm{old}}$ 是当前缓存中实际保留的 token 数，$T$ 是新块长度。$L_{\mathrm{read}}$ 对应源码 attn_keep，$L_{\mathrm{save}}$ 对应 cache_keep。截短 K/V 后仍按绝对位置生成掩码。若把最旧的缓存槽重新编号为绝对位置 0，窗口跨过边界后可见集合就会错位。
+<i>L<sub>old</sub></i> 是当前缓存中实际保留的 token 数，<i>T</i> 是新块长度。<i>L<sub>read</sub></i> 对应源码 `attn_keep`，<i>L<sub>save</sub></i> 对应 `cache_keep`。截短 K/V 后仍按绝对位置生成掩码。若把最旧的缓存槽重新编号为绝对位置 0，窗口跨过边界后可见集合就会错位。
 
 ## 对照源码运行
 
