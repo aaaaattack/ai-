@@ -506,10 +506,24 @@ nano-vllm **完全没有 LoRA 支持**。这是教学项目和生产的天然分
 
 1. `lora_a_stacked` 的 shape 是 `(max_loras, 1, rank, input_dim)`。第1维（`layer_idx`）当前固定为 1，为什么保留这个维度？
 
+**参考解析：** 维度 `layer_idx=1` 是为了统一多层堆叠布局与索引/内核 ABI，当前单层也保留该维，后续可扩展多层而无需修改形状契约；具体实现仍应核对是否按层独立存权。
+
+
 2. SGMV kernel 和普通 `bmm` 的区别在哪里？为什么不能直接对所有 adapter 做 `bmm`？
+
+**参考解析：** SGMV 依据每个 token 的 adapter ID 将不同长度的片段交给对应小矩阵，适合不规则分组；普通 bmm 假定每批矩阵 shape/权重布局齐整，直接对全部 adapter 做 bmm 会做无关计算或先昂贵地重排 token。
+
 
 3. 双 CUDA Stream 优化中，`lora_fn` 使用 `add_inputs=False` 写入独立的 zero tensor。为什么不直接 in-place 写 output？
 
+**参考解析：** 独立 zero tensor 避免两个 CUDA stream 对同一 output 同时读改写的数据竞争；LoRA 分支完成后再在明确同步点相加。`in-place` 会要求严格串行或额外锁/事件，抵消并发收益。
+
+
 4. `max_loras=4` 时，如果第 5 个客户请求到达，vLLM 如何处理？LRU 驱逐策略会逐出哪个 adapter？
 
+**参考解析：** `max_loras=4` 限制同一时刻可驻留/参与批处理的 adapter 数；第 5 个请求通常需排队、分批或从缓存中驱逐一个可驱逐的 adapter。LRU 选择最近最少使用且当前无活跃引用的适配器，不能驱逐仍在执行的权重。
+
+
 5. MoE + LoRA 的 `pack_moe` 将 `(num_experts, rank, input)` 堆叠为 3D tensor。这和普通 dense 模型的 `lora_a_stacked` 有什么根本区别？
+
+**参考解析：** MoE 中 adapter 参数多了专家轴，不同 token 还需先按 expert 路由，再按 adapter 分组；dense 模型只有一套共享矩阵加 adapter 维。专家分布会影响设备局部性和通信，不能直接复用 dense 的扁平 LoRA batch 索引。

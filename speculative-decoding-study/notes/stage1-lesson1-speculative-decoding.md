@@ -631,6 +631,10 @@ D 和 E 为什么不能提交？
 
 下一步应继续学习论文中的 rejection sampling 公式，并用一个 4-token 小词表手算一次完整的接受概率。
 
+**参考解析：** Draft `[A,B,C,D,E]` 与 Target 验证 `[A,B,X,Y,Z]` 的最长相同前缀是 `[A,B]`，故 `accepted=2`。首次分叉在第 3 位，贪心模式从 Target 取 `X`，本轮提交 `[A,B,X]`。`D,E` 依赖被否决的前驱 `C`，它们的条件前缀与 Target 真正生成前缀不同，不能跳过 `C` 继续提交；第 4、5 位 Target 行也不能当作在 `[A,B,X]` 条件下的预测。
+
+验算方法：记录每个候选的输入前缀、Target 第一次不匹配位置、接收数、提交 token 和下一轮 Cache 前缀，确保三者一致。
+
 ## 关联工程的最简实现：llama.cpp
 
 本阶段对应 `llama.cpp` 的经典 Draft/Verify 实现，而不是 DFlash 工程。

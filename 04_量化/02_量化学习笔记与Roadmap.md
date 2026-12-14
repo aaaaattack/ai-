@@ -2099,15 +2099,34 @@ Action-centric channel sensitivity
 ## 基础
 
 1. 为什么 INT8 需要 scale，而 FP16 不需要外部 scale？
+
+**参考解析：** INT8 是离散整数格点，需要 scale 把真实值映射到编码区间，例如 `x≈s(q-z)`；FP16 自带指数与尾数编码尺度，不需要每个张量额外保存量化 scale。
+
 2. 为什么 INT8 × INT8 通常用 INT32 accumulator？
+
+**参考解析：** INT8 乘积在较大归约维累加会超出 INT8 表示范围；INT32 accumulator 提供更大的整数动态范围，再按输出 scale 重量化。仍要检查极长归约是否溢出 INT32。
+
 3. 为什么 bias 常常是 INT32？
+
+**参考解析：** 若 `x` 的 scale 为 `s_x`、权重 scale 为 `s_w`，整数域的 bias 常需以 `s_x s_w` 为尺度表示，并在 INT32 accumulator 中相加，因此 bias 往往存 INT32；scale 按通道时逐通道转换。
+
 4. Quantize / Dequantize / Requantize 有什么区别？
+
+**参考解析：** Quantize 把浮点映射整数，Dequantize 用 scale/zero-point 还原浮点近似，Requantize 从一组整数尺度转换到另一组并裁剪到目标位宽；三者的舍入和饱和规则都应明确。
 
 ## Transformer
 
 5. 为什么 Residual Add 前要对齐 scale？
+
+**参考解析：** 残差两路若 scale 不同，直接相加整数码值没有意义；先转换到公共 scale 或在高精度累加后重新量化。对齐策略会影响误差和内核开销。
+
 6. 为什么 Softmax / LayerNorm 比 Linear 更难整数化？
+
+**参考解析：** Softmax 有指数、归一化分母；LayerNorm 有均值、方差和除法，动态范围及误差传播比线性 MAC 更复杂，通常需高精度归约或专用近似/LUT。
+
 7. 为什么 activation outlier 会让 per-tensor quantization 失效？
+
+**参考解析：** Per-tensor scale 被单个 activation outlier 拉大，其他多数值的量化步距变粗，小值容易落入相同格点；per-token/channel/group、clipping 或 SmoothQuant 可缓解，但需任务指标验证。
 
 ## SmoothQuant
 
@@ -2117,8 +2136,15 @@ $$
 (XS^{-1})(SW)=XW
 $$
 
+**参考解析：** 对可逆的对角矩阵 `S`，`(XS⁻¹)(SW)=X(S⁻¹S)W=XW`。浮点数学等价；实际量化和有限精度下，两个因子的数值分布不同，输出可能不再逐 bit 等价。
+
 9. $\alpha$ 太大会发生什么？
+
+**参考解析：** α 太大时过度压缩激活 outlier，同时放大权重侧量化范围与步距，可能让权重误差上升；需同时看激活与权重的分布和最终指标。
+
 10. 为什么 SmoothQuant 需要 Calibration？
+
+**参考解析：** Calibration 提供各通道代表性激活幅值，用来求缩放与 clipping；样本不覆盖部署分布时，scale 会偏，导致上线输入饱和或低幅值失真。
 
 ## GPTQ
 
@@ -2134,25 +2160,53 @@ $$
 \|W-\hat W\|^2
 $$
 
+**参考解析：** 输出误差是 `X(W-Ŵ)`；权重差在真实输入很少激活的方向上影响小，在高频方向上影响大，因此最小化输出误差比直接最小化权重欧氏差更贴近任务。校准集决定近似质量。
+
 12. $X^TX$ 的对角线和非对角线分别表示什么？
+
+**参考解析：** `XᵀX` 的对角项是各输入维的平方能量；非对角项刻画不同输入维的相关性，使一列的量化误差可以通过其他列补偿。为数值稳定需阻尼/正则。
+
 13. 什么是 Sequential Quantization？
+
+**参考解析：** Sequential Quantization 逐列或逐块确定量化权重，并把已定误差通过二阶近似传播/补偿到尚未量化部分；顺序、分块和逆 Hessian 近似影响结果。
 
 ## AWQ
 
 14. 为什么小 Weight 不一定不重要？
+
+**参考解析：** 权重绝对值小但与高幅值、高频激活相乘时，对输出仍可能重要；重要性取决于输入分布与路径，不只看 `|W|`。
+
 15. 为什么 AWQ 主要看 activation magnitude？
+
+**参考解析：** Activation magnitude 是哪些输入通道在真实数据上经常贡献较大的近似信号，可据此保护对应权重通道；它不是精确的任务敏感度，仍需输出/任务验证。
 
 ## QuaRot / DuQuant
 
 16. 为什么正交旋转不丢信息？
+
+**参考解析：** 正交矩阵 `R` 满足 `RᵀR=I`，全精度变换 `XR` 和补偿权重 `RᵀW` 相乘仍是 `XW`，欧氏范数也保持；量化后的舍入误差不保证不变。
+
 17. Hadamard 为什么适合 runtime rotation？
+
+**参考解析：** Hadamard 变换结构化，可用加减的快速算法实现，复杂度约 `O(d log d)`，比任意稠密 `d×d` 旋转的 `O(d²)` 便宜；仍需测实际设备上的 layout 与 kernel 开销。
+
 18. DuQuant 为什么需要 permutation？
+
+**参考解析：** Permutation 将 outlier 按有利的组/通道布局重新分配，降低单个量化组的极值压制，同时必须同步置换相邻权重/激活才能保留等价；具体策略需按所用 DuQuant 实现核对。
 
 ## 部署
 
 19. 为什么 W4A16 与 W8A8 的 runtime 路径不同？
+
+**参考解析：** W4A16 主要压缩权重，激活保留较高精度；W8A8 同时量化权重与激活，矩阵核、输入打包、scale 处理和累加精度均可能不同。即使权重更小，未必走同一个设备 kernel。
+
 20. 为什么模型压缩 4× 不代表 latency 4×？
+
+**参考解析：** 总时延还包括激活/KV 读取、算子启动、量化转换、通信与采样；4× 权重压缩只影响一部分字节，且压缩格式可能改变计算效率，不能线性换算 latency。
+
 21. 什么情况下算法量化精度很好，但 NPU 性能反而不好？
+
+**参考解析：** 算法误差低但 NPU 慢，常见原因是新格式没有高效原生内核、scale 粒度破坏向量化/融合、数据布局频繁转换或 Host↔Device 搬运增加。用分阶段计时和带宽计数定位，而不是只看量化精度。
 
 ---
 
@@ -2193,6 +2247,7 @@ QDQ / Kernel / Bandwidth / NPU Utilization
 
 
 ---
+
 
 # 23. Sensitivity Analysis + Mixed Precision
 
@@ -13406,9 +13461,3 @@ class ModelQuantAdapter:
 ```
 
 只有三条链都闭合，才能把结论从“理论上应该支持”提升为“当前版本、当前模型、当前硬件上已经验证支持”。
-
-
-
-
-
-

@@ -173,6 +173,11 @@ for step in engine_steps:
 
 **思考题**：① `B` 增加但每请求 TPOT 变长、整机 tokens/s 上升，如何解释？② Prefill 与 Decode 混批时，为什么单看模型 Kernel 时间不足以说明用户感知延迟？③ 同一 prompt 的第二次调用更快，如何分开证明是权重预热、图捕获还是 prefix Cache 命中？
 
+1. `B` 增大时，设备并行效率和总 tokens/s 可以升高，同时每请求等待更多轮合批、TPOT 变长；吞吐与单用户时延是不同目标。一起报排队时间、TTFT、TPOT、吞吐和批量分布。
+2. 用户感知延迟还包括排队、Host tokenizer、KV 分配、组批、拷贝、同步、采样和网络；Prefill/Decode 混批会互相影响调度等待。只看模型 kernel 时间不足以解释完整 TTFT 和每 token 到达间隔。
+3. 在相同模型/Prompt、固定采样设置下，分别做冷权重与预热、开/关图捕获、清空/保留 prefix Cache 的 2×2 或 2×2×2 对照；记录权重加载/首核时间、图捕获标志、前缀命中 token 数和实际 Prefill token 数。只有命中时 Prefill 工作量降低，才可归因于 prefix Cache。
+
+
 ```
 前面学过的算子、采样与引擎章节，组成一条完整的推理链路：
 

@@ -457,11 +457,23 @@ output = llm.generate("Hello!")
 
 1. vLLM 为什么使用 `asyncio`（单线程事件循环）而不是传统的多线程模型？这与引擎的架构有什么关系？
 
+**参考解析：** `asyncio` 适合大量请求在网络 IO、token 流和异步引擎调用间等待；单事件循环避免为每个连接配置 OS 线程，真正模型计算交给 Engine/worker。CPU 密集 tokenization 若直接阻塞事件循环仍需线程池或进程池。
+
+
 2. 流式输出时 HTTP 200 已经发送，如果后续生成出错（如 KV Cache OOM），vLLM 如何处理？
+
+**参考解析：** HTTP 200 已发后不能再改状态码；应通过 SSE 错误事件或终止流传递错误，并在日志/metrics 中记录，不可伪造正常 `[DONE]`。客户端须区分正常完成与意外 EOF。
+
 
 3. `app.state` 的设计有什么优点？为什么不用全局变量或者每个请求 new 一个新的 engine？
 
+**参考解析：** `app.state` 把共享 Engine 与应用生命周期绑定，便于依赖注入、测试和优雅关闭；全局变量难隔离多个实例，每请求创建 Engine 则会重复加载权重、KV 与资源。
+
+
 4. OpenAI Chat Completion API 的 `tool_choice` 参数如何影响 vLLM 内部的 `SamplingParams` 和 `StructuredOutputsParams`？
+
+**参考解析：** `tool_choice` 可能选择自动工具调用、指定工具或禁止工具；服务端会据此设置响应格式/约束解析（如工具名与参数 JSON），并将请求映射到采样及 structured-output 参数。具体限制规则需按 API 版本检查，不应把工具选择当普通温度参数。
+
 
 5. nano-vllm 如果要实现 `vllm serve`，最核心的改动是什么？为什么不是简单套一个 Flask/FastAPI？
 
@@ -469,3 +481,5 @@ output = llm.generate("Hello!")
 
 > 🎉 **恭喜！10 个生产功能专题全部完成！**  
 > P0 (量化/GPTQ/SmoothQuant/AWQ/KV Cache量化/Pipeline/TP-NCCL) + P1 (投机解码/KV Cache Offloading/多硬件后端) + P2 (LoRA/多模态/Structured Outputs/HTTP Server)
+
+**参考解析：** 需要异步请求队列、Engine 生命周期、请求取消、并发限流、流式增量输出、错误传播和 OpenAI 协议映射；套一层 FastAPI/Flask 只提供网络入口，无法补上 KV 调度与持续批处理。

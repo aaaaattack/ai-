@@ -428,17 +428,31 @@ nano-vllm：残差作为参数在层间显式传递
 1. **为什么 RMSNorm 比 LayerNorm 更适合 LLM？**
    - 提示：少了 mean 的计算和 bias，计算量更小；LLM 规模大，每一点节省乘以层数和序列长度都是可观的
 
+**参考解析：** **RMSNorm 与 LayerNorm。**RMSNorm 只按 `sqrt(mean(x²)+eps)` 缩放，不减均值，少一次均值归约和中心化；对很多预归一化 LLM 足够稳定。它不是对任何模型都更好，需看训练架构与质量指标。
+
+
 2. **`add_rms_forward` 融合了哪两个操作？为什么这对 decode 性能重要？**
    - 提示：残差加法 + 归一化；decode 阶段是访存瓶颈，少一次 kernel launch = 少一次显存读写
+
+**参考解析：** **融合。**`add_rms_forward(x,residual)` 将残差相加与 RMSNorm 融合，避免把相加结果单独写回再读入，且减少一次 kernel launch。Decode 小 batch 时启动和外存访存占比较高，因而收益更明显。
+
 
 3. **量化场景下，RMSNorm 的 `weight` 参数应该量化吗？`variance` 计算应该用什么精度？**
    - 提示：weight 是逐通道缩放，量化误差会影响每个 token 的输出幅度；variance 涉及平方和开方，精度要求更高
 
+**参考解析：** **量化精度。**Norm 权重可以尝试量化，但不能一概而论：通道极值和下游敏感层可放大误差，应逐层 A/B。平方和、均值、rsqrt 通常在 FP32 中累加，再按目标 dtype 输出；比较量化前后 RMS 与 logits 的误差。
+
+
 4. **`torch.compile` 具体融合了哪几个算子？如果不融合，会 launch 几个 kernel？**
    - 提示：pow, mean, add(eps), rsqrt, mul, mul(weight) = 至少 6 个 kernel 融合成 1 个
 
+**参考解析：** **编译融合。**典型表达含平方、沿最后维均值、加 eps、rsqrt、与输入相乘、与 weight 相乘；无融合时可能形成多个 kernel，但实际数目取决于 PyTorch、后端和已有融合，不能固定断言必为 6。用 profiler 或 FX/IR 核实实际节点。
+
+
 5. **在 nano-vllm 的 `Qwen3DecoderLayer` 中，第一层为什么不用残差融合？**
    - 提示：第一层没有前一层传来的 residual，`residual is None` 时走 `rms_forward` 而非 `add_rms_forward`
+
+**参考解析：** **首层残差。**第一层输入尚无前一 block 传下来的 residual，`residual is None` 时先走普通 RMSNorm；随后才有可与新输出相加的残差。强行调用 fused add 会改变数据流。
 
 ---
 
@@ -485,6 +499,8 @@ class RMSNorm(nn.Module):
 
 ```python
 import torch
+
+**参考解析：** 输入 `x[...,d_model]`，先转 FP32 求 `ms=mean(x.float()²,dim=-1,keepdim=True)`，计算 `y=x.float()*rsqrt(ms+eps)*weight.float()`，最后转回输入 dtype。`weight` 初始化为全 1，shape `[d_model]`，由广播作用到所有 token。测试零输入应得到零、任意前导 batch 维 shape 不变；用 `torch.autograd.gradcheck` 或与 PyTorch 参考实现比较前向和梯度。
 
 # 基础验证
 d_model = 512

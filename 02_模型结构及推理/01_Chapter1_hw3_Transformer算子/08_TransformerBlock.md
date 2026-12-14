@@ -364,14 +364,25 @@ LM Head 权重:   (d_model, vocab_size) = (576, 151936) ≈ 87M 参数
 1. **为什么是 Pre-Norm（先归一化再计算）而不是 Post-Norm（先计算再归一化）？**
    - 提示：Post-Norm 在原始 Transformer 中训练不稳定，梯度在低层容易消失。Pre-Norm 让梯度从最后一层直通第一层
 
+**参考解析：** **Pre-Norm。**残差主干可绕过子层直接传递梯度，深层训练通常更稳定；Post-Norm 也可用，但需要匹配训练架构和初始化，推理不能更换顺序。
+
+
 2. **QK Norm 放在 RoPE 之前还是之后？为什么？**
    - 提示：RoPE 是旋转（保持模长），放在 Norm 之后 → Q 和 K 的模长先被归一化，再做旋转，效果稳定
+
+**参考解析：** **QK Norm/RoPE。**依模型训练定义决定；该 Qwen3 路径一般先对每头 Q/K 归一化再施加 RoPE。旋转与带权归一化不普遍可交换，顺序错会让位置相关 logits 分叉。
+
 
 3. **Weight Tying 对量化有什么挑战？**
    - 提示：Embedding 是**查表操作**（读一行），LM Head 是**矩阵乘**（全矩阵）。相同权重用于两种不同操作 → 量化参数（scale/zero_point）需要同时适用于两者
 
+**参考解析：** **Weight tying。**输入 embedding 与输出 head 共用同一权重，但量化方向、group size、输出动态范围可能不同；两个算子若各自独立量化，会破坏“同一参数”的物理共享或得到不同 scale。需明确共享的是原浮点权重、量化副本还是设备内存。
+
+
 4. **TransformerBlock 一共做了多少次矩阵乘？**（包括 Attention 和 FFN）
    - 提示：QKV 投影 + Output 投影 = 4 次 + FFN 的 gate_up + down = 2 次 → 6 次 matmul
+
+**参考解析：** **矩阵乘。**标准 dense block 有 Q、K、V、O 四个线性投影、MLP gate/up/down 三个线性投影，另有 QKᵀ 与 P@V 两个批矩阵乘，总计九类矩阵乘。实现把 QKV 或 gate/up 合并成一个 kernel 后，kernel 次数会减少，但数学乘加工作未必减少；GQA/MoE 要另算。
 
 ---
 
@@ -395,6 +406,9 @@ class TransformerModule(nn.Module):
 ### 验证方法
 
 ```python
+
+**参考解析：** Embedding 将 token IDs 变为 `[B,S,D]`；每个 Pre-Norm Block 做 `x←x+Attention(norm1(x))`，再做 `x←x+SwiGLU(norm2(x))`。堆叠 `n_layers`，最终归一化、LM head 得 `[B,S,V]`。检查 RoPE position 与因果 mask、head_dim 整除、每层残差维度相同。与代码中给定小模型的 shape 检查一起做 causal test：改变后面的 token，不应改变前面位置 logits。
+
 # 一个小型模型
 model = TransformerModule(
     d_model=512, n_heads=8, d_ff=2048,

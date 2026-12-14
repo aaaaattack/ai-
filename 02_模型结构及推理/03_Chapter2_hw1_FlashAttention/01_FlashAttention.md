@@ -370,14 +370,25 @@ o = flash_attn_with_kvcache(q.unsqueeze(1), k_cache, v_cache, cache_seqlens=...)
 1. **为什么 Flash Attention 能把 HBM 读写从 O(n²) 降到 O(n)？具体省了什么？**
    - 提示：S 和 P 从来不写回 HBM
 
+**参考解析：** 传统实现将全量 score 和概率矩阵 `[B,H,S,S]` 写回并再从 HBM 读，导致中间读写随 `S²` 增长；Flash Attention 在片上按块计算 score、在线归一化并累加输出，避免这两张大矩阵落 HBM。它仍需读取 Q/K/V；“O(S)”是中间外存规模/特定 I/O 口径，不表示计算量也降为 O(S)。
+
+
 2. **Online softmax 的 rescale 因子为什么是 `exp(M_old - M_new)`？**
    - 提示：数学上 `exp(x_i - M_new) = exp(x_i - M_old) × exp(M_old - M_new)`
+
+**参考解析：** 当新块最大值 `m_new≥m_old`，旧指数 `exp(x-m_old)` 要换成新标尺 `exp(x-m_new)=exp(x-m_old)exp(m_old-m_new)`，因此旧分母与输出累积都乘这个因子。
+
 
 3. **`Q_TILE_SIZE` 和 `K_TILE_SIZE` 的选取受什么限制？**
    - 提示：每个 SM 的 SRAM 容量 ~200KB，三个 tile 的显存和不能超过
 
+**参考解析：** Tile 受片上 SRAM、寄存器、head_dim、dtype、线程布局、矩阵阵列尺寸和并发占用限制；tile 太小会重复加载与调度，太大可能溢出片上空间或降低 occupancy，应按目标硬件 profile。
+
+
 4. **反向 kernel 为什么不直接保存前向的 S_ij 和 P_ij？**
    - 提示：如果保存了，就退回了 O(n²) 显存 → Flash Attention 的核心优势没了
+
+**参考解析：** 保存 `S_ij/P_ij` 需 O(S²) 外存，抵消前向节省；反向通常保存每行归一化统计与输出，再按块重算分数和概率，以额外计算换显存/带宽。
 
 ---
 
@@ -397,6 +408,9 @@ o = flash_attn_with_kvcache(q.unsqueeze(1), k_cache, v_cache, cache_seqlens=...)
 ### 验证方法
 
 ```python
+
+**参考解析：** 每个 Q tile 遍历历史 K/V tile，维护逐行 `m`（最大分数）、`l`（指数和）和 `o`（未归一化加权 V）。新 tile 最大值 `m_new=max(m,m_tile)`，令 `a=exp(m-m_new)`，更新 `l←a*l+sum(exp(score-m_new))`、`o←a*o+exp(score-m_new)@V_tile`，最后 `O=o/l`。Causal mask 用全局 query/key 索引 `key_pos>query_pos`，不能只比较 tile 内索引。测试多个 S、非整除 tile、FP16/BF16 和近乎全遮行，与高精度参考计算对齐；真正运行 Triton 还需 GPU 环境。
+
 # 和 PyTorch 标准 Attention 对比数值
 q = torch.randn(2, 512, 64, device='cuda', dtype=torch.float16)
 k = torch.randn(2, 512, 64, device='cuda', dtype=torch.float16)

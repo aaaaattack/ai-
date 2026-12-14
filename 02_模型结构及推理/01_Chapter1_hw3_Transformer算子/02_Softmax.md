@@ -468,14 +468,25 @@ logits (NPU 输出)
 1. **为什么 `keepdim=True`？如果改成 `keepdim=False`，`x_exp / x_exp.sum(...)` 会怎样？**
    - 提示：广播维度不匹配会发生什么？参考 RMSNorm 中的解释
 
+**参考解析：** **keepdim。**`sum(dim=-1, keepdim=True)` 保留单元素归约维，shape 可对原 `x_exp` 逐行广播。`keepdim=False` 在二维 `[B,V]` 时得 `[B]`，与 `[B,V]` 的右对齐广播一般不兼容（除某些偶然相等维度）；要手动 `unsqueeze(-1)`。
+
+
 2. **Flash Attention 的 online softmax 和 CS336 的 `x-max` 有什么异同？**
    - 提示：Flash Attention 分块处理 K/V，每个块的局部 max 和 sum 需要 rescale 合并
+
+**参考解析：** **online softmax。**两者都用减去最大值避免指数溢出；普通实现先见完整行并求全局最大值，online 版本在分块到来时维护运行最大值和归一化分母，对旧部分按 `exp(m_old-m_new)` 重标定，可不保存完整 score。
+
 
 3. **量化时 softmax 的精度损失主要在哪个步骤？为什么 Sampler 中先把 logits 转 float？**
    - 提示：exp 函数对输入极敏感，bf16 只有 7 位有效数字
 
+**参考解析：** **精度链。**量化 logits、缩放温度、指数/LUT 近似、分母归约和概率再次量化都可能产生偏差，特别是近似相等的 top logits。Sampler 转 FP32 是为了更稳地执行指数、归一化和随机比较；FP32 转换不能修复此前已丢掉的信息。
+
+
 4. **为什么 Gumbel-max 采样等价于从概率分布中采样？**
    - 提示：`argmax(log_prob + Gumbel(0,1)) ∼ Categorical(prob)`
+
+**参考解析：** **Gumbel-max。**令 `g_i=-log(-log U_i)`，独立 `U_i~Uniform(0,1)`；则 `argmax_i(log p_i+g_i)` 选择 `i` 的概率恰为 `p_i/Σp`。这是 Gumbel-max trick；若输入概率未归一化也只需非负权重，零概率要处理 `log 0`。
 
 ---
 
@@ -507,6 +518,8 @@ def softmax(x: torch.Tensor, dim: int) -> torch.Tensor:
 ```python
 import torch
 from softmax import softmax
+
+**参考解析：** 沿 `dim` 取最大值并保留该维；令 `e=exp(x-max)`，输出 `e/e.sum(dim,keepdim=True)`。测试 `x+[1000]` 的平移不变性、每行概率和为 1、与 `torch.softmax` 对齐、负维度和高秩 Tensor。输入整行全 `-inf` 时应显式定义拒绝/回退行为，不能把 NaN 视为合法概率。
 
 # 基础验证
 x = torch.tensor([1.0, 2.0, 3.0, 4.0])

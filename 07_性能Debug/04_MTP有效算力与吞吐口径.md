@@ -63,3 +63,7 @@ def mtp_round(delivered_tokens, draft_s, verify_s, overhead_s, base_s_per_token)
 ```
 
 **思考题**：① `K` 从 2 增至 4 后验证 FLOPs 增长、接受数不变，什么条件下仍能提速？② 28 TOPS 若以 wall time 为分母，而峰值使用四芯 FP16 dense 口径，量化模型是否能直接比较？③ 若最终输出吞吐上升而 Target kernel 利用率下降，如何用 `t_d/t_v/t_o` 和接受数定位原因？
+
+1. `K` 增至 4 而接受数不变时，只有其他成本下降得更多才可能提速，例如 Draft 批量化、Verify 多位置并行减少轮次等待或固定调度成本下降；如果每轮输出数与轮数均不变、额外 Verify/Draft 成本增加，则不会加速。用 `t_round/(accepted+bonus)` 实测判断。
+2. 不能直接比较。wall time 包含 host 调度、搬运和同步，峰值只指特定 dtype 的理想算力；量化图实际 INT8/混精度操作还与 FP16 dense 峰值不同。应先统一 dtype、设备数、分子工作量、时间窗口，分别报 kernel 与端到端有效算力。
+3. 将每轮耗时拆为 Draft `t_d`、Verify `t_v`、其余提交/调度 `t_o`，计算 `TPS=(accepted+bonus)/(t_d+t_v+t_o)`。若 Target kernel 利用率降但 `t_v` 占比降、接受数升或 `t_o` 降，输出吞吐可上升；逐轮对比可以定位是哪一项驱动。

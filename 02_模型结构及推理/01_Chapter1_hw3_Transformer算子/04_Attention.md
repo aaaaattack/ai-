@@ -569,14 +569,25 @@ Causal = 不能看未来，用 mask 把未来位置的分数置为 -inf → soft
 1. **为什么 `masked_fill(..., -1e9)` 而不是 `0`？**
    - 提示：`softmax([5, 0, 0])` 和 `softmax([5, -inf, -inf])` 结果一样吗？
 
+**参考解析：** **掩码值。**无效 key 若填 0，softmax 后仍可能得到正概率；填很大的负数后其指数近零。应按 dtype 选择安全值，且处理“整行都被遮掉”的情况以免 `-inf-(-inf)` 产生 NaN。
+
+
 2. **如果不缩放（去掉 `/sqrt(d_k)`），d_k=1024 时会有什么问题？**
    - 提示：Q·K 内积的方差 ≈ d_k，方差大了 softmax 会怎样？
+
+**参考解析：** **缩放。**若 Q、K 各维近似独立且方差有限，点积方差随 `d_k` 增长；`d_k=1024` 时标准差约为 32，不缩放将让 softmax 过尖、梯度接近零。除以 `sqrt(d_k)=32` 可稳定分布尺度。
+
 
 3. **Multi-Head 时，8 个头算出来的 (64,) 值是独立互不干扰的吗？**
    - 提示：QKV 投影矩阵把 d_model 映射到 d_model，再切分成 8 份。每个头的输入是否包含其他头的信息？
 
+**参考解析：** **头间关系。**每个头有自己的投影与注意力权重，计算路径相对独立，但它们读同一上游 hidden，结果拼接后经输出投影混合，且训练过程共同优化，不能说语义完全互不干扰。
+
+
 4. **Flash Attention 的 tiling 为什么能省显存？省了多少？**
    - 提示：对比 O(n²) 和 O(n) 的中间变量大小
+
+**参考解析：** **分块省显存。**普通 Attention 显式存 `[B,H,S,S]` score/prob，空间为 `O(S²)`；Flash Attention 在 SRAM tile 上算分数并在线归一化，只保存输出与少量每行统计量，外存中间量降到 `O(S)` 级别。具体节省量取决于 dtype、tile 与实现是否原本就融合。
 
 ---
 
@@ -620,6 +631,9 @@ class CausalMultiHeadAttention(nn.Module):
 ### 验证方法
 
 ```python
+
+**参考解析：** Scaled Dot-Product：`score=Q@K.transpose(-2,-1)/sqrt(d_k)`，先按 mask 将无效位置置大负数，再沿 key 维 softmax，输出 `P@V`。多头版本先用线性层得到 Q/K/V，reshape 到 `[B,H,S,Dh]`，加上 `triu(diagonal=1)` 因果 mask，最后转回 `[B,S,H*Dh]` 并经 `W_o`。单测应验证未来 token 改动不影响更早位置输出、mask 广播正确、有限值无 NaN。
+
 # Scaled Dot-Product Attention 验证
 d_k = 64
 sdpa = ScaledDotProductAttention()

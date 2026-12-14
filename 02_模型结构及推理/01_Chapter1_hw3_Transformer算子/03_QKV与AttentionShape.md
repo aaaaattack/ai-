@@ -303,6 +303,8 @@ $$
 
 $d_{\mathrm{model}}=1024$ 是隐藏宽度，$n_{\mathrm{heads}}=16$ 是等宽头的数量，$d_{\mathrm{head}}=64$ 是分给每个头的特征数。
 
+**参考解析：** **维度。**`1024/16=64`；必须同时保证隐藏宽度能被 head 数整除。若是 GQA，Q 头数与 KV 头数可不同，不能把 KV 头数误代入此式。
+
 ### 第 2 题｜Q/K/V shape
 
 `batch_size=4`、`sequence_length=64`、`hidden_size=512`、`num_heads=8`。拆分并转置后，Q 的 shape 是什么？
@@ -317,6 +319,8 @@ Q 投影后：       [4, 64, 512]
 拆成 8 个 head： [4, 64, 8, 64]
 transpose(1,2)：  [4, 8, 64, 64]
 ```
+
+**参考解析：** **Q shape。**`[B,S,D]=[4,64,512]` 投影后，拆成 `[4,64,8,64]`，再转为 `[B,H,S,Dh]=[4,8,64,64]`。
 
 ### 第 3 题｜score shape
 
@@ -335,6 +339,8 @@ scores:  [4, 8, 64, 64]
 
 最后两个 `64` 分别是 query token 位置和 key token 位置。
 
+**参考解析：** **score shape。**`Q@Kᵀ` 把 head_dim 约掉，得到 `[4,8,64,64]`；后两维分别表示 query 位置、key 位置，不是隐藏宽度。
+
 ### 第 4 题｜长序列
 
 若 sequence_length 从 256 增至 512，score 矩阵元素数量变为原来的几倍？为什么？
@@ -343,6 +349,8 @@ scores:  [4, 8, 64, 64]
 4倍，Q乘K的转置过程中sequence_length*sequence_length
 
 **批改：正确。** `sequence_length` 变为 2 倍时，score 的两个序列维度都变为 2 倍，所以元素数量变为 `2×2=4` 倍。
+
+**参考解析：** **长度翻倍。**全注意力 score 有 `B×H×S×S` 个元素，`S:256→512` 使元素数变为四倍；滑窗/块稀疏注意力的实际存储不一定遵循完整矩阵公式。
 
 ## 十、通过标准
 
@@ -374,6 +382,8 @@ scores:  [4, 8, 64, 64]
 ```
 
 提示：先找 `qkv.split(...)`、RoPE 调用和 `context.is_prefill` 分支。最后一题的关键词是 Flash Attention 的分块计算与避免把完整 score 矩阵写回高带宽内存。
+
+**参考解析：** **代码观察卡。**投影结果沿最后一维按 `q_size,kv_size,kv_size` 拆分；RoPE 仅作用于 Q/K。Prefill 处理多个 query 位置并写入新 KV，Decode 通常每序列少量 query 读取历史 KV；Flash/Paged 内核分块计算局部 score，维护在线 softmax 累积量，避免将完整 `[B,H,S,S]` 写回 HBM。具体分支以当前 backend 源码为准。
 
 ### 逐行注释版：QKV 到 Attention
 

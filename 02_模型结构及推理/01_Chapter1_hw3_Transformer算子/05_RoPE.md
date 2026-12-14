@@ -431,17 +431,31 @@ def forward(self, positions, hidden_states):
 1. **为什么 RoPE 只旋转 Q 和 K，不旋转 V？**
    - 提示：Attention 中的 `Q·K^T` 需要感知相对位置，`attn_weight · V` 只是加权求和，不需要位置信息
 
+**参考解析：** **只旋转 Q/K。**旋转后的内积编码相对位置差；V 是被权重加权的内容向量，旋转 V 会把位置变换混入内容并改变输出语义，标准 RoPE 因而只作用于 Q/K。
+
+
 2. **LLaMA 3 把 θ 从 10000 调大到 500000，为什么能支持更长的 context？**
    - 提示：维度对 0 的角频率始终是 1 弧度/token。增大 θ 会拉长其余维度对的旋转周期
+
+**参考解析：** **增大 theta。**更大的 base 让部分频率随位置变化更慢，有助于降低远距离位置的相位变化速度；但不是仅调 theta 就可保证长上下文质量，还依赖训练长度、位置缩放方案和长文评测。
+
 
 3. **RoPE 的 cos/sin cache 在量化时应该怎么处理？**
    - 提示：cos 和 sin 是三角函数，值域 [-1, 1]，floating point 精度足够
 
+**参考解析：** **cos/sin cache。**按 position、head_dim、base 和缩放参数构造，通常保持足够高精度，再按内核需求转换；不要将查表值与位置索引混淆，也要检查超长位置、广播维度和低精度量化误差。
+
+
 4. **为什么 QK Norm 放在 RoPE 之前？**
    - 提示：norm 稳定了 RoPE 输入的向量模长，避免旋转后非线性失真
 
+**参考解析：** **QK Norm 顺序。**若模型训练定义是先 Norm 再 RoPE，推理必须保持相同顺序。Norm 与位置旋转一般不能任意交换，尤其带可学习缩放和有限精度时；不能仅凭“旋转保持范数”推断逐元素 Norm 也可交换。
+
+
 5. **`torch.outer(a, b)` 和 `torch.einsum("i,j -> ij", a, b)` 结果是否完全一样？**
    - 提示：用代码验证 `assert torch.allclose(...)`
+
+**参考解析：** **outer/einsum。**两种写法数学上均生成 `a_i b_j`；在相同 dtype/device 下数值通常一致，但图表示、stride、编译融合和特殊精度实现不保证逐 bit 相同，应以实际后端测试。
 
 ---
 
@@ -482,6 +496,8 @@ class RoPE(nn.Module):
 
 ```python
 import torch
+
+**参考解析：** 对偶数 `d_k` 建频率 `inv_freq[j]=theta^(-2j/d_k)`，位置 `p` 的角度为 `p*inv_freq[j]`。将 `x` 视作配对二维向量，逐对计算 `(x0*cos-x1*sin,x0*sin+x1*cos)`，还原原 shape；`token_positions` 必须按 batch/seq 广播到每个维度对。验证位置 0 不变、每对范数保持、输入 `(1,0)` 在指定角度的旋转、Prefill/Decode 对相同绝对位置结果一致。
 
 # 基础验证
 rope = RoPE(theta=10000.0, d_k=64, max_seq_len=512)

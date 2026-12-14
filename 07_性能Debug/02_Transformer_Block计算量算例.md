@@ -53,6 +53,10 @@ MLP      = 6 × 4096 × 11008      = 270.53 MFLOPs
 
 从目标模型 config 抄下 `H,I,n_q,n_kv,N_layers,vocab_size`，再在 Qwen3 代码中对应 QKV、O、gate/up、down 和 LM Head。做表：`Prefill S=128/2048`、`Decode L=128/2048`、`Verify S=4,L=2048`。每行给出投影、Attention、总 FLOPs、权重与 KV 读取字节数。最后解释：为什么 Decode FLOPs 增长很少时，延迟仍可能随上下文变长。
 
+**参考解析：** 从真实 config 读取 `H,I,n_q,n_kv,d,N_layers,V`，先计算 `Q=n_q d`、`KV=n_kv d`。一层投影与 MLP 约为 `2BS[H(Q+2KV)+QH+3HI] FLOPs`；Attention 的矩形上界为 `4BSLQ FLOPs`，Prefill 因果遮挡的有效乘加低于完整矩形，具体取决于内核。Decode 的历史 KV 逻辑读取为 `2BLKV×elem_bytes`，还需加写入、权重与中间张量。
+
+把 `S,L` 分别替换为 `Prefill 128/2048`、`Decode (1,128)/(1,2048)`、`Verify (4,2048)`，按每层与全模型列投影、Attention、KV、权重字节。不能在尚未抄出真实 config 时写出具体模型 GFLOPs。Decode 在 `S=1` 时投影 FLOPs 几乎不随历史 L 变化，但 Attention 历史 KV 读量随 L 增长，因此延迟可能上升。
+
 ## 6. 将 Attention 计算与 Cache 字节对齐
 
 上面的 `4BSLH` 是数学工作量，不是访存量。对一层 GQA，Decode 每次至少要读取历史 K/V 的逻辑元素 `2BLn_kv d`，若每元素 `b` 字节，则为 `2BLHkv b` 字节；还要写本轮的 `2B Hkv b` 字节。以练习参数 `B=1,L=2048,Hkv=1024,b=2`，历史 K/V 读量约 **8 MiB/层/步**。真实 HBM 读取可能因片上缓存、分页布局、重复载入而不同。Prefill 的 FlashAttention 通过 tile 在片上 SRAM 重用 K/V，避免将完整 `[B,n_q,S,S]` score 写到 HBM；这降低中间流量，不删除 `QKᵀ` 和 `AV` 的数学乘加。
@@ -69,3 +73,7 @@ def block_budget(b, s, l, h, intermediate, q_heads, kv_heads, head_dim, elem_byt
 这里不假定 `q_width=H`；有些模型的 Q 投影宽度不同。`attention_upper` 是矩形上界，Prefill 因果有效元素与 kernel 实际 tile 数另记。对照实际源码的投影 shape 校准参数后，才能用于模型报告。
 
 **思考题**：① 当 `L` 加倍而 `S=1`，哪两项随 `L` 增长？哪一项不变？② 若 GQA 将 `n_kv` 减半，Attention 算术量和 KV 逻辑读取量分别如何变化？③ 某 kernel 的 HBM 计数小于 8 MiB，能否断言漏读 Cache？还需要检查哪种缓存层？
+
+1. Decode `S=1` 时，投影/MLP 的每 token 权重矩阵计算量主要随隐藏宽度不随历史 `L` 增长；QKᵀ 和 `P@V` 两项沿历史序列维增加，KV 读取量也随 `L` 增长。若使用固定滑窗，增长只到窗口上限。
+2. 减半 `n_kv` 主要让 K/V 投影输出、KV 容量与逻辑读取量约减半。若 query 头数及每头维度保持不变，QKᵀ 与 P@V 的算术工作量通常仍按 query 头数计，不能简单减半；实际带宽可受共享加载和缓存影响。
+3. 不能。KV 可能命中片上 SRAM/L2、被内核分块重用或采用压缩/量化存储；还应查片上缓存计数、逻辑读字节与下层 HBM 计数的对应关系，以及 profiler 是否只统计部分核。

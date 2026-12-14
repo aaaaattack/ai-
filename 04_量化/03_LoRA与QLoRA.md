@@ -130,3 +130,7 @@ def lora_linear(x, weight, a, b, alpha):
 ```
 
 **思考题**：① `r` 增大一倍，adapter 参数、额外 MAC 和潜在 kernel 开销各如何变化？② 量化 W 的 merge 前后即使 FP32 的 `W+BA` 相同，推理 logits 为何仍可能不同？③ 多 adapter 混批时，为什么参数很小却可能降低矩阵阵列利用率？
+
+1. **增大 rank。**对 `A∈R^{r×d_in}, B∈R^{d_out×r}`，参数量和每 token 额外 MAC 约为 `r(d_in+d_out)`；`r` 翻倍时二者约翻倍。kernel launch 数不必翻倍，但矩阵更宽、工作空间和显存访问会上升，性能未必线性。
+2. **量化基座后合并。**`Q(W)+BA` 与 `Q(W+BA)` 一般不相等；量化/舍入与加法不交换。即使 FP32 数值合并前后数学上相同，重新量化得到的新 scale、饱和模式、融合算子顺序、累加精度和舍入都可让 logits 分叉。应在相同输入下分别比较浮点合并、量化前合并和量化后动态 adapter 三路。
+3. **混批。**不同 token 选不同 adapter 会把本可合并的大 GEMM 分裂为多个小矩阵或稀疏 gather/scatter，增加元数据、启动与同步开销；参数少只说明权重小，不保证阵列占用高。应按 adapter 分组、测请求分布并限制同时驻留的 adapter 数。

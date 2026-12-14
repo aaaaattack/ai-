@@ -106,6 +106,8 @@ Q K
 
 第一段通过。下一段学习二维旋转公式中 `cos`、`sin` 与 `query_position/key_position` 的关系。
 
+**参考解析：** **第一段。**只旋转 Q/K，不旋转 V。旋转后的 Q·K 同时依赖内容和两者的位置差；若丢失 position，形状虽正确，Attention 仍不能正确区分顺序。
+
 ## 六、第二段：二维旋转到底做了什么
 
 先只看最后一维中的一对数，不看完整 Tensor。设一个二维小向量为：
@@ -227,6 +229,8 @@ query_position - key_position = 5 - 2 = 3
 
 这不表示 RoPE 直接把整数 `3` 拼进 Tensor，而是 Query 和 Key 的旋转角度之差对应了位置差 3，进而影响它们的点积。
 
+**参考解析：** **第二段。**二维向量 `(1,0)` 按逆时针正向旋转 `90°` 得 `(0,1)`，由 `(x cosθ-y sinθ, x sinθ+y cosθ)` 直接算出。Query 位置 5、Key 位置 2，对应相对位移 `5-2=3`，体现为旋转角差而不是把数字 3 拼进向量。
+
 ## 七、工程实践中需要推导到什么程度
 
 写推理代码、排查精度和性能问题时，通常**不需要每次手撕完整三角函数推导**。但是只把 RoPE 当成完全不透明的黑盒也不够。建议分成三层掌握：
@@ -273,6 +277,8 @@ Prefill 与 Decode 是否使用同样的 position 规则
 如果 Prefill 与 Decode 的 Q/K shape 都正确，但 Decode 从第一个新 token 开始 cosine 明显下降，优先检查什么？
 
 **参考答案：** 优先检查 position id 与 KV Cache offset，其次检查 Prefill/Decode 是否使用了相同的 RoPE base、scaling、cos/sin dtype 和 head_dim 配置。shape 正确只能说明 Tensor 排列没有明显错误，不能证明每个 token 使用了正确的位置角度。
+
+**参考解析：** **工程判断。**从第一个 Decode token 分叉，先核对 position id、cache 逻辑长度/物理写指针、RoPE base/scaling 与 cos/sin 索引；比较旋转前 Q/K、旋转后 Q/K 和 logits，确定是位置处理还是别的算子。
 
 ## 八、第三段：Prefill/Decode 的 position id 连续性
 
@@ -333,3 +339,5 @@ KV slot 偏移错误         → 输出可能错乱，且不一定表现为单�
 
 1. 当前新 token 的 position id 是多少？
 2. 它的 Q 需要关注位置 0 到哪个位置的 K/V？
+
+**参考解析：** **第三段。**Prompt positions `0..12` 共 13 个，已接受 positions `13..17` 共 5 个；下一个待处理 token 的 position 为 `18`。标准 causal self-attention 在处理它时可读 `0..18` 的 K/V（含当前位置自己写入的 K/V）；如果问题特指“进入该步前已存在的历史 Cache”，则只有 `0..17`。必须区分“历史 Cache”与“本次 Attention 可见范围”。

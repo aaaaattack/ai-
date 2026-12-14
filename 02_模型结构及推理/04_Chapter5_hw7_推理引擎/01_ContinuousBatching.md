@@ -418,10 +418,21 @@ running = 正在用餐的桌子（正在 decode）
 1. **为什么 prefill 优先于 decode？如果反过来会怎样？**
    - 提示：prefill 是新请求的"入场券"，不做 prefill 就没法 decode
 
+**参考解析：** **Prefill 优先的原因与边界。**新请求的首 token 延迟依赖 Prompt 处理，尽早推进 Prefill 可降低 TTFT；但大 Prefill 若独占设备，会推迟在途请求 Decode、拉高 TPOT，因此实践中常配合 chunked prefill、配额和公平调度。若一律 Decode 优先，新请求可能饥饿，TTFT 不受控。
+
+
 2. **Chunked prefill 的 `first seq only` 限制为什么存在？如果允许多个 seq 同时 chunked，会有什么问题？**
+
+**参考解析：** **多个 chunked seq。**一个批次内同时插入多个长 Prefill chunk 会使 KV 页申请、position 和输出映射更复杂，且有更高峰值内存；`first seq only` 是该实现简化调度/内核元数据的约束，不是 Attention 数学上禁止多序列 Prefill。支持后需验证每条序列的 block table 和预算扣减独立。
+
 
 3. **preempt 为什么从 running 队尾踢人，而不是队首？**
    - 提示：队首是最新加入的 seq，prompt tokens 少 → KV Cache 少 → 抢占比小
 
+**参考解析：** **尾部 preempt。**Running 队尾通常是最近进入/进度较少的请求，逐出它对已经运行较久请求的完成时间影响较小，也便于保持队首连续执行；但是否最优依赖调度策略，饥饿与公平性要另行处理。
+
+
 4. **你们的 TCIM Runtime 如果要支持 continuous batching，需要哪些改动？**
    - 提示：动态 shape、KV Cache 分页、prefill/decode 动态切换
+
+**参考解析：** **TCIM 适配。**需要可独立的请求/slot 状态、动态组批元数据、按请求的 KV 分配/回收、Prefill/Decode 混批可执行图或多 profile 路由、取消/抢占与恢复、异步调度和 per-request 输出索引；若图严格固定 batch/上下文，只加 Host 队列并不能实现完整 continuous batching。

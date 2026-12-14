@@ -370,14 +370,25 @@ down_proj:    1024 → 576   (in 维度从 1024 来) → RowParallel 切 in
 1. **为什么 nano-vllm 把 gate 和 up 合并成一个矩阵，而不是像 CS336 那样分开？**
    - 提示：两个 Linear 输入相同、输出形状相同，是一次 matmul 能搞定的天然融合机会。decode 阶段省 1 次 kernel launch。
 
+**参考解析：** **合并 gate/up。**两路都从同一输入做线性投影，拼接权重后可用一次较大 GEMM 得到两半输出，再 split、激活和相乘；这样少一次调度/输入读取，小 batch Decode 常有收益，但要保持两路权重顺序正确。
+
+
 2. **`MergedColumnParallelLinear` 在 Tensor Parallel 时怎么切分权重？gate 和 up 各分多少？**
    - 提示：把 `[intermediate_size] * 2` 的 total 按 TP 大小切分，gate 和 up 同比例削减。看 `linear.py` 的 `weight_loader` 中的 `shard_offset` 和 `shard_size`。
+
+**参考解析：** **张量并行。**Column Parallel 沿输出特征切分；每卡得到 `gate` 的 `I/TP` 通道及 `up` 的 `I/TP` 通道，合并投影每卡共 `2I/TP`。相乘必须在同一卡上对齐对应通道，down projection 再按输入通道切分并归约。
+
 
 3. **decode 阶段，SwiGLU 的瓶颈是计算（矩阵乘）还是访存？算术强度大约多少？**
    - 提示：FFN 的两个 matmul（gate_up_proj 和 down_proj）各涉及多大的权重矩阵？对一个 token 的 FLOPs 和 Bytes 分别是多少？
 
+**参考解析：** **瓶颈。**Decode 常为矩阵向量乘，权重读多、每个权重只参与少量 MAC，外存算术强度低；以 FP16 权重近似，单次矩阵向量乘的主权重部分约 `2 FLOPs/2 Byte≈1 FLOP/Byte`，不含缓存复用和量化格式。大 batch 时 GEMM 复用提升，可能转向计算瓶颈。
+
+
 4. **为什么 SwiGLU 的三个矩阵（w1/w2/w3）都用 bias=False？**
    - 提示：RMSNorm 已经做了归一化，bias 在 SwiGLU 门控机制中可能引入不必要的偏移。LLaMA/Qwen 的代码也都是 False。
+
+**参考解析：** **无 bias。**模型结构和训练权重本来就通常采用无 bias 的门控 MLP；省略 bias 也减少参数与加法，但推理时不能为了性能擅自删掉训练过的 bias。
 
 ---
 
@@ -426,6 +437,8 @@ out = swiglu(x)
 
 assert out.shape == (2, 10, d_model)
 assert out.dtype == x.dtype
+
+**参考解析：** 建立无 bias 的 gate、up、down 三个 Linear：`gate/up: d_model→d_ff`，`down: d_ff→d_model`；前向为 `down(silu(gate(x))*up(x))`。`silu(z)=z*sigmoid(z)`。测试 `[B,S,d_model]→[B,S,d_model]`、各中间 `[B,S,d_ff]`，与手算小矩阵对齐，并检查梯度非零。
 
 # 梯度验证
 loss = out.sum()

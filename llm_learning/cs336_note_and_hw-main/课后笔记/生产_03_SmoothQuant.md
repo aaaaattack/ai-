@@ -303,8 +303,16 @@ Y_fp = Y_int32.float() * scale_x.unsqueeze(-1) * scale_w
 1. **α=0 和 α=1 分别意味着什么？在实际应用中哪个更可行？**
    - 提示：α=0 → 全部推给权重（GPTQ 已证明可行）。α=1 → 全部推给激活（但 activation outlier 就是原始问题）
 
+**参考解析：** 常见定义 `s_j=max|X_j|^α/max|W_j|^(1-α)`：`α=0` 更偏向按权重尺度设 s，`α=1` 更偏向按激活尺度设 s。极端 α 可能把 outlier 压力转到另一侧；中间值通过校准与精度测试寻找折中，不存在固定最优。
+
+
 2. **SmoothQuant 和 GPTQ 能组合使用吗？**
    - 提示：理论上可以 — 先 SmoothQuant 变换、再对变换后的权重做 GPTQ 量化（W4A8?）。但工程上很少有人这么组合
 
+**参考解析：** 可以。先对等价变换后的线性层做 SmoothQuant，再对新权重做 GPTQ；必须用变换后的激活和权重重新收集 GPTQ 统计，不能直接复用变换前 Hessian。
+
+
 3. **如果模型只用 RMSNorm + Linear + SwiGLU（没有 BatchNorm），SmoothQuant 的变换是否需要考虑 RMSNorm 的 weight？**
    - 提示：RMSNorm 的 weight 是 (d_model,) 向量 → 相当于 per-channel scale → 已经自带平滑效果。但它的作用范围和 SmoothQuant 的 s 不同
+
+**参考解析：** RMSNorm 输出乘 `weight` 后接 Linear，若将缩放因子吸收进上游 Norm 权重和下游 Linear，必须同时保持它们的乘积等价；若 Norm 还有其他消费者，吸收可能不安全。用图结构和输出 A/B 验证，不能假定只有 BatchNorm 才可融合。

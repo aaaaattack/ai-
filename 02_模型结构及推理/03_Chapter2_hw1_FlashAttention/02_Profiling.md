@@ -238,10 +238,18 @@ for name, layer in model.named_modules():
 1. **为什么 NVTX 需要 `torch.cuda.synchronize()` 才能准确反映 GPU 耗时？**
    - 提示：CUDA kernel 是异步执行的，CPU 侧 `with nvtx.range` 结束后 GPU 可能还在跑
 
+**参考解析：** CUDA kernel 异步提交，CPU 上 NVTX range 只框住 launch 往往不代表 GPU 执行完成；同步后才能用主机墙钟得到完整等待时间。但在 GPU timeline 里，NVTX 可关联异步 kernel，无需在每个 range 内都同步；同步会改变并发行为，需区分测量目的。
+
+
 2. **timeit 的 `number=100` 比单次测量好在哪？**
    - 提示：GPU 有时钟抖动、OS 调度干扰 → 多次平均降低方差
 
+**参考解析：** 重复 100 次降低计时分辨率和随机抖动的影响，先 warmup 再报中位数/分位数比单次稳健；它仍可能掩盖缓存状态或异步未同步问题，必要时使用 CUDA event 或 profiler。
+
+
 3. **你们的 NPU profiler 能提供什么级别的信息？等同于 Nsight 的哪一层？**
+
+**参考解析：** NPU profiler 可能提供图/算子耗时、设备核执行、DMA 与内存计数等层次，能否对照 Nsight Systems 的时间线或 Nsight Compute 的单核计数取决于当前工具版本。应列出实际可用事件和同步粒度；不能在未采集数据时宣称功能等价。
 
 ---
 
@@ -272,6 +280,9 @@ for step in range(steps):
 
 ```bash
 nsys profile --trace=cuda,osrt,nvtx -o report.qdrep python train_nvtx.py
+
+**参考解析：** 在数据加载、forward、backward、optimizer 阶段分别打 NVTX range；若测 GPU 阶段主机墙钟，应在阶段末同步，若观察真实异步重叠则不要在每段强制同步并改用 GPU timeline。预热后采集多步，分别报 CPU 提交时间、GPU kernel 时间和数据等待；`timeit` 需同步或 CUDA event，避免只测到异步 launch。没有实际 trace 时只能给出预期标记，不填写虚构耗时。
+
 # 打开 nsys-ui → 观察 forward/backward/optimizer 各占多少
 ```
 

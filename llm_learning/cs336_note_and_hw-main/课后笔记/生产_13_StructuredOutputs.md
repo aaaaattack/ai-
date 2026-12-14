@@ -555,10 +555,24 @@ nano-vllm **完全没有 Structured Outputs 支持**。
 
 1. 为什么 bitmask 在位域（int32 打包）而非直接用 bool tensor？这和 vocab_size=128000 下的内存开销有什么关系？
 
+**参考解析：** 128000 个 token 的 bool mask 若每项 1 Byte 约 125 KiB；bitmask 只需 `128000/8=16000 Byte≈15.6 KiB`，传输与显存占用约八分之一。实际内核还要考虑对齐和按 int32 打包的位操作。
+
+
 2. `accept_tokens()` 和 `fill_bitmask()` 的关系是什么？为什么 fill_bitmask 之后还需要 accept_tokens？
+
+**参考解析：** `fill_bitmask()` 从当前约束状态生成允许 token 集并用于 logits mask；`accept_tokens()` 在采样/提交后推进状态机。生成合法候选集合与消费已选择 token 是两个时序步骤，缺一会让下一轮约束停在旧状态。
+
 
 3. 推测解码中，为什么需要 `validate_tokens()`（不回退 FSM 的验证）而不是直接用 `accept_tokens()`？
 
+**参考解析：** 推测验证会探查多个候选，不能在判断前就永久推进 FSM；`validate_tokens()` 应在不改变正式状态的前提下测试候选合法性，再对最终接受前缀调用 `accept_tokens()`。否则拒绝的候选也会污染约束状态。
+
+
 4. 如果 JSON Schema 使用了 XGrammar 不支持的特性（如 `patternProperties`），vLLM 如何处理？
 
+**参考解析：** 不支持的 Schema 特性应在编译约束阶段明确报错或根据配置选另一后端/降级；不能静默忽略 `patternProperties` 后宣称符合原 Schema。具体 fallback 以部署版本的配置和错误处理为准。
+
+
 5. nano-vllm 如果要支持 structured output，最简单的实现方案是什么？（提示：不需要完整的 FSM 引擎）
+
+**参考解析：** nano-vLLM 的最小方案可先支持有限枚举或固定词表前缀白名单，每步在采样前 mask 不合法 token，并维护轻量状态；这不是通用 JSON Schema FSM。要报告所支持约束子集并测试 EOS/空候选。

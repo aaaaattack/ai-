@@ -646,14 +646,28 @@ Offloading    = 决定哪个车位停地上、哪个停地下
 1. **为什么 `store_threshold > 1` 能减少无意义的卸载？哪些块的访问频率最高？**
    - 提示：prefix caching → 被多个请求共享的前缀块
 
+**参考解析：** `store_threshold>1` 让只用一次的短暂块不被立即卸载，减少 DMA 和写回开销；共享 Prompt 前缀、热点会话和频繁恢复的块通常更值得保留。阈值应结合命中率与显存压力调整。
+
+
 2. **mmap 交错布局在 TP 多 worker 场景下有什么优势？如果改成连续布局会有什么问题？**
    - 提示：块大小统一 vs 需要偏移表、cache line 利用率
+
+**参考解析：** 交错布局让多个 TP worker 的同一逻辑块更容易被一次 mmap/IO 区域有序读取，便于协调预取与恢复；若连续按 worker 摆放，恢复同一序列可能散落多个远隔区域，增加寻址/页故障。实际优势取决于 IO 模式和 OS 页缓存。
+
 
 3. **GPU→CPU 传输时为什么 `wait_stream(compute_stream)` 而 CPU→GPU 时不需要？**
    - 提示：GPU KV Cache 正在被 compute kernel 写入 → 必须等完成才能读
 
+**参考解析：** GPU→CPU 存储要等 compute_stream 先把新 KV 写完，否则复制到旧值；CPU→GPU 加载通常在预先建立的拷贝流依赖关系下进行，消费 KV 的 compute 再等待拷贝完成。题述“不需要”只指不必先等前一个计算写 KV，并不表示完全不需同步。
+
+
 4. **Houmo NPU 要实现 KV Cache offloading，需要 Runtime/驱动层做什么？和 PagedAttention 的 Software DMA Assembly 有何异同？**
    - 提示：.hmm 静态 KV Cache shape vs 动态 block 分配、BSP 同步 vs 异步 DMA
 
+**参考解析：** 需要设备内可寻址 KV 块、Host/设备缓冲注册与异步 DMA、事件依赖、按请求的页表/引用计数和容量驱逐。PagedAttention 负责逻辑块到物理块映射；offload 还要把块在设备与 Host/外存之间迁移，二者可共享块表但后者多了带宽和一致性管理。
+
+
 5. **如果 CPU→GPU 带宽是 50 GB/s，加载一个 4096 token 序列的全部 KV Cache (约 1.5GB) 需要多久？这段时间能被打断吗？**
    - 提示：1.5GB / 50GB/s ≈ 30ms，是异步 DMA 可以同时做其他事
+
+**参考解析：** 理想传输时间 `1.5 GB / 50 GB/s = 0.03 s = 30 ms`，未计带宽折损、页故障和同步。单个已提交 DMA 未必可抢断；调度可在块边界暂停后续拷贝或调整优先级，不能保证 30 ms 任务可瞬时中断。

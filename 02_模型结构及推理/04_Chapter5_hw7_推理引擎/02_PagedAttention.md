@@ -362,14 +362,25 @@ Prefix Caching:
 1. **为什么 prefix caching 的哈希是链式的，而不是独立的？**
    - 提示：前缀必须从头开始连续匹配，链式哈希天然保证这个约束
 
+**参考解析：** **链式哈希。**相同 token 块在不同前缀或位置上的 KV 不一定相同。哈希加入上一块的 key，可以将“该块及全部之前的前缀”编码为标识，防止只因块 token 相同就错误复用。
+
+
 2. **`deallocate` 的循环为什么从后往前（`reversed`）？**
    - 提示：从前往后释放可能导致中间的 block 已被后端的其他 seq 引用，ref_count 减错
+
+**参考解析：** **逆序释放。**从尾块向前释放符合前缀共享的依赖结构，优先回收最后使用/最少共享的块，同时保留早期前缀块给其他请求；具体 free list 顺序也影响 LRU，须以实现中的 ref_count 更新为准。
+
 
 3. **如果多个 seq 共享 block，其中一个 seq 的 ref_count 还没归零，block 的 KV Cache 内容是否安全？**
    - 提示：共享 block 的 KV Cache 内容是只读的（prefill 后就不再修改），所以安全
 
+**参考解析：** **共享块安全。**只要 ref_count 非零且所有消费者把块视为只读，内容仍安全；任何写入必须分配新块或实现 copy-on-write。一个请求结束只减少引用，不能复用仍被其他请求引用的物理块。
+
+
 4. **你们的 TCIM Runtime 如果要支持 PagedAttention，需要硬件/驱动层做哪些改动？**
    - 提示：block_table 翻译、非连续内存访问、decode 时的 scatter/gather
+
+**参考解析：** **TCIM 适配。**需要设备可寻址的 KV 物理块池、block table 到真实地址的映射、按序列的 position/slot_mapping、分配/引用计数/回收与写保护，以及内核支持分页 gather/scatter。驱动要提供稳定设备缓冲和异步搬运；若只是 Host 拼接整块 KV，难达到 PagedAttention 的复用收益。
 
 ---
 

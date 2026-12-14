@@ -436,10 +436,21 @@ def run(self, seqs, is_prefill):
 1. **为什么 warmup 必须在 allocate_kv_cache 之前？**
    - 提示：warmup 分配 cuDNN buffer → peak memory ↑ → 需要先测量 peak
 
+**参考解析：** **先 warmup。**Warmup/图捕获可能短时占用额外显存；先完成后再按可用显存规划 KV 池，可避免把预留给临时工作区的空间误算为 KV 容量。若实现刻意在 KV 池已分配状态捕获，则必须将其纳入显存测算，不能机械调换顺序。
+
+
 2. **slot_mapping 和 block_table 的区别是什么？**
    - 提示：slot_mapping = 每个 token 写入位置（1D），block_table = 逻辑块→物理块（2D）
+
+**参考解析：** **slot_mapping 与 block_table。**block table 给出每个序列逻辑块到物理块的映射；slot_mapping 给出当前要写入的 token 对应的物理 KV 槽位置。前者面向历史块寻址，后者面向这次新增 token 的落点，两者必须一致。
+
 
 3. **为什么 CUDA Graph 的 bs 列表是 [1,2,4,8,16,32,...] 而不是连续的？**
    - 提示：每个图都要占显存，太多图会浪费
 
+**参考解析：** **离散图尺寸。**为每个连续 batch size 捕获图需要大量内存和预热时间；按 1、2、4、8… 的档位捕获，通过 padding/掩码复用较大档位，折中捕获数量和浪费。具体档位由吞吐曲线与内存预算决定。
+
+
 4. **你们的 NPU 能否类比 CUDA Graph 做"预录制"？还是 .hmm 本身就是"预编译"的静态图？**
+
+**参考解析：** **NPU 对照。**静态 `.hmm` 已是预编译执行图，等同于消除了部分即时构图/编译成本，但并不自动具备 CUDA Graph 对固定指针、Host launch 序列和多档 batch 的重放能力。要测运行时的重复绑定/同步开销，评估是否需要多 profile 或命令列表重放接口。

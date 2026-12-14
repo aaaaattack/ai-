@@ -678,14 +678,28 @@ Houmo 的做法:
 1. **为什么 Houmo PP 模式下 Decode 的延迟（121 ms/token）比 TP 模式（56 ms/token）差这么多？**
    - 提示：Bubble + Queue 通信延迟 vs 并行计算
 
+**参考解析：** PP 的单个 token 必须依次经过每个 stage，并发生跨卡传输；batch 很小的 Decode 难填满流水线，通信和等待显著。TP 可让同一层多卡并行，但要付归约成本。题中 121 与 56 ms 只是该实验条件下结果，不应推广到所有 PP/TP 配置。
+
+
 2. **PP 切分 ONNX 时，切分点为什么选在 `add_{2*k-1}` 而不是任意节点？**
    - 提示：ONNX DAG 结构，add 节点通常是残差连接后的汇合点
+
+**参考解析：** 选残差 add 边界可保证 stage 输入输出是完整 block 的 hidden，避免把 attention、MLP、临时张量或 KV 更新拆到不同卡上；切分点还需保证拓扑唯一、layout/dtype 与 residual 正确。
+
 
 3. **为什么 Prefill 用 PP 比 TP 好，但 Decode 恰恰相反？**
    - 提示：Prefill 是 compute-bound（token 多），Decode 是 memory-bound（token 少）。TP 的通信开销在 Decode 时占比更小
 
+**参考解析：** Prefill 计算量大、token 数多，流水线较易填满且能避免 TP 高频通信；Decode 单 token 的 microbatch 小，PP bubble 占比高，TP 同层并行可能更有利。请求数和微批大小变化会改变结论。
+
+
 4. **如果 Transformer Block 数量不能被 ndevice 整除怎么办？**
    - 提示：`build.py` 里有 `assert n_blocks % 2 == 0`，Houmo 直接 assert 要求整除。如果不整除，需要怎么做？
 
+**参考解析：** 可以让各 stage 分配相邻但数量不等的 block，按真实 FLOPs/权重/通信做负载均衡；不能简单四舍五入后漏掉层。额外的 embedding、LM head 也需计入 stage 负载。
+
+
 5. **Houmo PP 中 Queue 的 maxsize 设置为 5，如果改成 1 或 100 会有什么影响？**
    - 提示：太小 → 流水线频繁停顿；太大 → 内存浪费，且对 pipeline 平衡无帮助
+
+**参考解析：** maxsize=1 减少排队内存和陈旧任务，但生产者频繁阻塞、吞吐可能下降；maxsize=100 缓冲更多波动却占更多内存、增加队列时延与取消成本。以背压、峰值内存和 TTFT/TPOT 测最佳值。

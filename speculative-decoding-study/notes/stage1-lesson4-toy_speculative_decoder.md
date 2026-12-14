@@ -184,6 +184,8 @@ accepted = 5
 emitted = [A, B, C, D, E, bonus]
 ```
 
+**参考解析：** **全部接受。**若五个候选在对应 Target 行都为 argmax，`accepted=5`，本轮可输出 `[A,B,C,D,E,bonus]`；bonus 必须来自在完整已接收前缀之后的 Target 预测，而不是从旧行重复取。
+
 ### 练习二：第一个 token 就拒绝
 
 把第一行 Target 最大概率 token 改成：
@@ -198,6 +200,8 @@ X
 accepted = 0
 emitted = [X]
 ```
+
+**参考解析：** **首 token 拒绝。**`accepted=0`，输出 `[X]`；Draft 的其余位置均以错误前驱为条件，必须丢弃。Target/Draft Cache 都要在正确前缀上提交或回退。
 
 ### 练习三：比较不同 Draft 长度
 
@@ -221,6 +225,8 @@ estimated speedup
 > Draft 长度增加不一定带来更高加速，因为后面位置的接受概率会逐渐下降，而 Draft/Verify 成本会增加。
 
 完成这三个实验后，下一步进入阶段 1 的总结：推导为什么 speculative decoding 能减少 Target 调用次数，并把 Toy 模拟器映射到 DFlash 的真实代码。
+
+**参考解析：** **比较 K。**`K=2,4,8` 要分别记录每轮接受数分布、平均每轮输出数和 Draft/Verify/提交耗时。若各位置近似独立接受率为 `α`，期望被接受个数为 `Σ_{j=1}^K α^j`；实际相关性较强，应以实测替代。估计速度用 `总生成 token / 总墙钟`，不要只看接受率；K 增大可同时增加候选计算与无效验证。
 
 ## 关联工程的最简实现：Toy 代码
 

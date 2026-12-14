@@ -649,14 +649,28 @@ vLLM TP = 生产版：
 1. **Custom AR 的 1-stage 和 2-stage 分别适合什么场景？为什么 2 GPU 总是用 1-stage？**
    - 提示：1-stage 要求所有 rank 都能直接读彼此的显存（全互联），2-stage 不要求
 
+**参考解析：** 1-stage 通常适合较小、低延迟的同机 all-reduce；2-stage 可在更多 GPU 或较大数据量下减少某些同步/交换成本。题述“2 GPU 总是 1-stage”是该 Custom AR 实现的分支选择，而非全局数学定理；两卡只需一次直接交换/归约路径，第二阶段没有收益。
+
+
 2. **为什么 Custom AR 只支持 2/4/6/8 GPU，不支持 3/5/7？这和 NVLink 拓扑有什么关系？**
    - 提示：NVLink 全互联拓扑通常是 2 的幂（2/4/8），6 是特殊的 NVSwitch 拓扑
+
+**参考解析：** 支持的 2/4/6/8 是该实现对拓扑、peer access、barrier 与对称通信路径的限制，并非 NCCL 或 NVLink 物理上不能跑奇数卡。奇数卡/非完全互连可能无法满足其预设分组算法，应退回通用 NCCL。
+
 
 3. **`CudaCommunicator` 的优先级链如果在 multi-node 环境下会发生什么？Custom AR 为什么被自动跳过？**
    - 提示：跨节点 GPU 之间没有 NVLink，不支持 CUDA IPC
 
+**参考解析：** Multi-node 时不能假定跨节点 GPU 有同机 peer-mapped 地址和原子同步，Custom AR 应被能力检查跳过并用 NCCL/网络通信路径；核对设备拓扑、peer access 和 communicator 初始化结果。
+
+
 4. **Houmo 的 `DevManager` TP 和 vLLM 的 Python 层 TP 各有什么优缺点？**
    - 提示：编译期 vs 运行时、灵活性 vs 性能、可调试性
 
+**参考解析：** 设备管理器层 TP 可将调度和编译图与硬件拓扑紧耦合、减少 Python 开销，但扩展性和与主流生态互操作较差；Python 层 TP 更易改模型/通信策略，却受调用、同步和后端适配成本影响。选择取决于可用静态图与动态批处理能力。
+
+
 5. **如果 TP size=8 时 RowParallel 的 all-reduce 数据量是 16KB，Custom AR 和 NCCL 哪个更快？为什么？**
    - 提示：参考 CUSTOM_ALL_REDUCE_MAX_SIZES 和算法选择逻辑
+
+**参考解析：** 16 KB 很小，延迟和同步往往主导；在支持的同机拓扑上 Custom AR 可能更快，但要计初始化与占用，NCCL 也可能因缓存/拓扑而接近。不能仅看消息大小下定论，需对实际 TP=8 拓扑微基准和端到端测试。
