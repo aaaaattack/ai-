@@ -250,7 +250,38 @@ seq3: prompt=5000 tokens → 预算: 12000+5000 = 17000 > 16384
 
 ### 3.4 Chunked Prefill
 
-大 prompt 一次 prefill 不完 → 分块处理：
+**问题从哪里来**：一个长 prompt 若在单次迭代中完整 Prefill，正在生成的其他请求要等它结束才能进行下一轮 Decode，流式输出可能出现明显停顿。Chunked Prefill 将同一 prompt 的新 token 分配到多个调度轮次：每轮只计算当前片段，把该片段的 K/V 保存在 Cache；后续片段读到此前全部可见的历史。最后一个片段完成，才从末位置 logits 采样第一个输出 token。它改变执行次序，不改变因果注意力的语义。
+
+![10 个 Chunk 的输入、KV Cache 与 Attention shape](../diagrams/chunked_prefill.svg)
+
+#### 从 shape 推到状态流
+
+设总 prompt 长 `S`，本轮开始前已处理 `P` 个 token，本轮处理 `C` 个。单层的逻辑形状为：
+
+```text
+新输入 ids [B,C] → hidden [B,C,H]
+Q [B,h_q,C,d]；新 K/V 各 [B,h_kv,C,d]
+历史 K/V 各 [B,h_kv,P,d]
+当前 Query 可见的 K/V 长度 P+C
+概念 scores [B,h_q,C,P+C] → Attention 输出 [B,C,h_q*d]
+```
+
+当前块第 `i` 个 Query 只能看见历史 `P` 个位置和当前块中不晚于 `i` 的位置。实际 FlashAttention 可用 tile 在片上计算，不需要把完整 scores 写入 HBM。执行路径是 `HBM 权重与历史 KV → 片上 tile → QKᵀ/softmax/AV → 新 KV 写入设备 Cache → 更新已处理长度`。物理 Cache 可以分页，但逻辑位置、position id 和因果 mask 必须连续。这里以 `h_q*d=H` 的常见形式描述 Attention 输出；若模型的 Q 投影宽度不等于 `H`，应以实际 O 投影输入维为准。
+
+例如 `S=8192,C=2048,B=1`：
+
+| 轮次 | 新输入位置 | 先前已处理 `P` | 本轮 Q | 可见 K/V 长度 |
+| --- | --- | ---: | --- | ---: |
+| 1 | `0…2047` | 0 | `[1,h_q,2048,d]` | 2048 |
+| 2 | `2048…4095` | 2048 | `[1,h_q,2048,d]` | 4096 |
+| 3 | `4096…6143` | 4096 | `[1,h_q,2048,d]` | 6144 |
+| 4 | `6144…8191` | 6144 | `[1,h_q,2048,d]` | 8192 |
+
+中间块没有可交付的首 token；最后一块完成后才能从 `[B,V]` 的末位置 logits 采样。分块仍要完成因果注意力的全部有效配对：`1+2+…+S = S(S+1)/2`。总配对数不会因切块下降，反而可能多出调度、kernel 启动和历史 KV 重读。FlashAttention 减少 scores 中间矩阵的外存流量，是另一种优化，不能算成切块直接省掉的 FLOPs。
+
+#### nano-vLLM 的具体调度语义
+
+对照 [`scheduler.py`](nano-vllm/nanovllm/engine/scheduler.py) 的 `schedule()` 和 `postprocess()`：
 
 ```
 seq_X: prompt=20000 tokens, block_size=256
@@ -266,15 +297,25 @@ Step 2: num_cached_tokens=16384, 剩余 3616
   → 转到 RUNNING
 ```
 
-**为什么只有第一个 seq 做 chunked？**
+`max_num_batched_tokens` 限制单轮计划处理的 token 数，不是 prompt 总长度上限。若某实现**先安排 Decode**，预算为 4096 且 32 条请求各 Decode 一个 token，则理论上最多剩 `4096−32=4064` 个 token 给 Prefill；仍需检查 KV 空间、最大请求数和多模态约束。[vLLM 的调度配置](https://docs.vllm.ai/en/stable/api/vllm/config/scheduler/)把这些预算分别列出。
+
+**本仓库 nano-vLLM 与生产 vLLM 的区别**：nano-vLLM 的 `schedule()` 先尝试 waiting 队列中的 Prefill；只要本轮有 Prefill，就 `return scheduled_seqs, True`，不在同一批次加入 Decode。它能切长 Prefill，但不能用上述“32 条 Decode + 剩余 Prefill”直接描述**这份代码**。生产 vLLM 的具体混批和优先级依版本及配置而定，需对照[当前 V1 Scheduler](https://docs.vllm.ai/en/stable/api/vllm/v1/core/sched/scheduler/)；旧版 vLLM 的[性能说明](https://docs.vllm.ai/en/v0.5.0/models/performance.html)展示了 Decode 优先、剩余预算调度 Prefill 的策略。
+
+**为什么此 nano-vLLM 实现只有第一个 seq 可被切块？**
 
 ```
 if remaining < num_tokens and scheduled_seqs:
     break
-# 逻辑: 如果已经有其他人被调度了，就不做 chunked
-# 原因: chunked prefill 会把这个 seq 留在 waiting
-#       如果同时有多个 chunked seq，调度变复杂
+# 本轮已有其他 Prefill 时，不再切下一条请求；把它留在 waiting
 ```
+
+这是一条简化实现的调度约束，不是 Chunked Prefill 的数学要求。`postprocess()` 会增加 `num_cached_tokens`；若 prompt 还没处理完，跳过 `append_token()`，因此中间块不会产生首个输出 token。
+
+**性能取舍**：单轮预算较小通常给其他请求更多调度机会，可能改善 TPOT/ITL 尾延迟，但长 prompt 要经历更多轮，TTFT 及启动开销可能增加；预算较大则可能更快完成 Prefill，同时造成较长的连续占用。方向取决于负载和具体调度器，应同时报告 TTFT、TPOT/ITL P95、整机 tokens/s、KV 占用与抢占次数。
+
+**最小正确性实验**：固定权重、prompt、dtype、position id 与采样参数，比较一次性 Prefill 和分块 Prefill 的末位置 logits，允许合理浮点容差；再检查每轮 `[P,P+C)` 的 KV 写入位置、Cache 长度与因果 mask。仅比较最终文本会把采样随机性混入判断。
+
+**思考题**：① 若 `S=8192` 切成四块，每块的概念 score 形状分别是什么？② 为什么总 QK 配对数不变，但总耗时仍可能增加？③ 若已有 32 条 Decode，本仓库 nano-vLLM 会在同一批次安排它们和新 Prefill 吗？指出源码中的返回位置。
 
 ### 3.5 抢占机制 Preempt
 

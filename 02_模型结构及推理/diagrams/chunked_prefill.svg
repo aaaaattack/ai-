@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="480" viewBox="0 0 1200 480" role="img" aria-label="Ten chunk prefill: chunk four reads historical and current KV; cache grows until first token can be sampled">
+<rect width="1200" height="480" fill="#f8fafc"/>
+<text x="34" y="44" font-family="Arial,sans-serif" font-size="27" font-weight="700" fill="#0f172a">Chunked Prefill · 10 chunks</text>
+<text x="34" y="76" font-family="Arial,sans-serif" font-size="17" fill="#475569">Example: S=5120, C=512; snapshot while computing chunk 4</text>
+<text x="34" y="137" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="#0f172a">Prompt</text>
+<g font-family="Arial,sans-serif" font-size="16" text-anchor="middle" font-weight="700">
+<rect x="170" y="103" width="86" height="52" rx="8" fill="#dbeafe"/><text x="213" y="136" fill="#1e3a8a">1</text>
+<rect x="264" y="103" width="86" height="52" rx="8" fill="#dbeafe"/><text x="307" y="136" fill="#1e3a8a">2</text>
+<rect x="358" y="103" width="86" height="52" rx="8" fill="#dbeafe"/><text x="401" y="136" fill="#1e3a8a">3</text>
+<rect x="452" y="103" width="86" height="52" rx="8" fill="#2563eb"/><text x="495" y="136" fill="#ffffff">4</text>
+<rect x="546" y="103" width="86" height="52" rx="8" fill="#e2e8f0"/><text x="589" y="136" fill="#64748b">5</text>
+<rect x="640" y="103" width="86" height="52" rx="8" fill="#e2e8f0"/><text x="683" y="136" fill="#64748b">6</text>
+<rect x="734" y="103" width="86" height="52" rx="8" fill="#e2e8f0"/><text x="777" y="136" fill="#64748b">7</text>
+<rect x="828" y="103" width="86" height="52" rx="8" fill="#e2e8f0"/><text x="871" y="136" fill="#64748b">8</text>
+<rect x="922" y="103" width="86" height="52" rx="8" fill="#e2e8f0"/><text x="965" y="136" fill="#64748b">9</text>
+<rect x="1016" y="103" width="86" height="52" rx="8" fill="#e2e8f0"/><text x="1059" y="136" fill="#64748b">10</text>
+</g>
+<path d="M495 158 V190" stroke="#2563eb" stroke-width="3"/>
+<text x="34" y="226" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="#0f172a">Current Q</text>
+<rect x="170" y="188" width="932" height="60" rx="9" fill="#dbeafe" stroke="#60a5fa"/>
+<text x="190" y="215" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="#1e3a8a">Chunk 4 · Q [B, hq, 512, d]</text>
+<text x="190" y="238" font-family="Arial,sans-serif" font-size="15" fill="#334155">Position 1536–2047; causal attention sees chunks 1–3 and the allowed positions in chunk 4</text>
+<path d="M636 249 V279" stroke="#2563eb" stroke-width="3"/>
+<text x="34" y="316" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="#0f172a">Visible KV</text>
+<rect x="170" y="282" width="368" height="52" rx="8" fill="#bfdbfe"/>
+<text x="187" y="315" font-family="Arial,sans-serif" font-size="16" fill="#1e3a8a">Historical chunks 1–3 · P=1536</text>
+<rect x="546" y="282" width="556" height="52" rx="8" fill="#2563eb"/>
+<text x="563" y="315" font-family="Arial,sans-serif" font-size="16" fill="#ffffff">Current chunk 4 · C=512 → total K/V length P+C=2048</text>
+<text x="170" y="373" font-family="Consolas,monospace" font-size="18" fill="#0f172a">score [B, hq, 512, 2048] → output [B, 512, H]</text>
+<text x="170" y="413" font-family="Arial,sans-serif" font-size="16" fill="#475569">After each chunk, write its K/V to cache. Only after chunk 10 can the final-position logits yield the first output token.</text>
+<text x="170" y="445" font-family="Arial,sans-serif" font-size="15" fill="#475569">Blue = computed or current · Gray = still waiting · Chunking does not remove causal QK pairs</text>
+</svg>
+
